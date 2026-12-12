@@ -134,20 +134,65 @@
     {
       "oracle": "replay",
       "scenario": "*/save:populated/*",
-      "paths": ["$patch test /bigs/*", "$.__v"],
-      "reason": "The save diff compares lean numbers with BigInt strings and can miss the version key assigned during the write."
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 7
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:populated/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 8
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:populated/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 9
     },
     {
       "oracle": "replay",
       "scenario": "*/save:unchanged/*",
-      "paths": ["$patch test /bigs/*", "$.__v"],
-      "reason": "The save diff compares lean numbers with BigInt strings and can miss the version key assigned during the write."
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 7
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:unchanged/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 8
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:unchanged/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 9
     },
     {
       "oracle": "replay",
       "scenario": "*/save:subdocument-array/*",
-      "paths": ["$patch test /bigs/*", "$.__v"],
-      "reason": "The save diff compares lean numbers with BigInt strings and can miss the version key assigned during the write."
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 7
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:subdocument-array/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 8
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:subdocument-array/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 9
     },
     {
       "oracle": "replay",
@@ -263,6 +308,13 @@
       "scenario": "omit-all-but-secret/updateOne:operators/*",
       "paths": ["$history"],
       "reason": "An update that leaves the omitted document empty records nothing: the plugin skips an update whose omitted result is empty"
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "omit/save:subdocument-array/none",
+      "mongoose": 6,
+      "paths": ["$.__v", "$.items[0].qty"],
+      "reason": "The second save changes only an omitted quantity. The first event correctly contains the earlier quantity but lacks the generated version."
     }
   ]
 }

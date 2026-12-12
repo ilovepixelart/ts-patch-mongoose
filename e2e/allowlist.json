@@ -106,6 +106,12 @@
         "$.events[*].payload.patch.value[*].value"
       ],
       "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
+    },
+    {
+      "scenario": "omit/save:subdocument-array/none",
+      "mongoose": 6,
+      "paths": ["$.history[1]", "$.events[1]"],
+      "reason": "With Map serialization fixed the second save changes only an omitted quantity. It produces no history or event."
     }
   ]
 }

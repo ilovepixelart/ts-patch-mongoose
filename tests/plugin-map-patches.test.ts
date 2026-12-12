@@ -53,6 +53,17 @@ describe('Map patches', () => {
       { op: 'replace', path: '/metrics/a~1b~0', value: 5 },
     ])
   })
+  it('does not publish a second event for an omitted-only Map change', async () => {
+    const doc = await Item.findOne().orFail()
+    doc.metrics?.set('a/b~', 4)
+    await doc.save()
+    doc.metrics?.set('private', 12)
+    await doc.save()
+    expect((await Item.collection.findOne({}))?.metrics).toEqual({ 'a/b~': 4, private: 12 })
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(await HistoryModel.countDocuments()).toBe(1)
+  })
+
   it('records no change for an untouched Map on save', async () => {
     const doc = await Item.findOne().orFail()
     await doc.save()
