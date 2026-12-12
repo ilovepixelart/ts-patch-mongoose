@@ -40,7 +40,7 @@ describe('consumer workflows', () => {
     },
   })
   let competingWrite: (() => Promise<unknown>) | undefined
-  parent.pre('findOneAndUpdate', async () => {
+  parent.pre(['findOneAndUpdate', 'findOneAndDelete'], async () => {
     await competingWrite?.()
   })
   const Parent = model('WorkflowParent', parent)
@@ -82,6 +82,21 @@ describe('consumer workflows', () => {
       expect(jobs).toContainEqual(expect.objectContaining({ name: 'parent removed', payload: { oldDoc: expect.objectContaining({ key: row.key }) } }))
     }
     expect((await HistoryModel.find().lean()).map((h) => h.modelName).sort()).toEqual([...Array(count).fill('WorkflowParent'), ...Array(count).fill('WorkflowSibling')])
+  })
+
+  it('cascades once and records the final parent fields when another writer updates it', async () => {
+    const { _id } = await Parent.create({ key: 1, label: 'original' })
+    await Child.collection.insertOne({ parent: _id, key: 11 })
+    await Leaf.collection.insertOne({ childKey: 11 })
+    await HistoryModel.deleteMany({})
+    jobs.length = 0
+    competingWrite = () => Parent.collection.updateOne({ _id }, { $set: { label: 'changed' } })
+    await Parent.findByIdAndDelete(_id).orFail()
+    expect(cascade).toHaveBeenCalledOnce()
+    expect(await Child.countDocuments()).toBe(0)
+    expect(await Leaf.countDocuments()).toBe(0)
+    expect(jobs).toMatchObject([{ name: 'parent removed', payload: { oldDoc: { label: 'changed' } } }])
+    expect(await HistoryModel.find().lean()).toMatchObject([{ collectionId: _id, doc: { label: 'changed' } }])
   })
 
   it('cascades only the highest ranked collated match even with an excluded ID', async () => {

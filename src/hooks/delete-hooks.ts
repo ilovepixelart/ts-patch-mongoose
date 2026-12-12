@@ -1,10 +1,55 @@
-import { cloneDeep, isArray, isEmpty, isHookIgnored, toObjectOptions } from '../helpers'
+import { chunk, cloneDeep, cloneSnapshot, isArray, isEmpty, isHookIgnored, isObjectLike } from '../helpers'
 import { deletePatch } from '../patch'
+import { reportWriteFailure } from '../transaction'
 
 import type { HydratedDocument, Model, MongooseQueryMiddleware, Schema } from 'mongoose'
 import type { HookContext, PluginOptions } from '../types'
 
 const deleteMethods = ['remove', 'findOneAndDelete', 'findOneAndRemove', 'findByIdAndDelete', 'findByIdAndRemove', 'deleteOne', 'deleteMany']
+
+// The first transform sees the driver result before hydration adds defaults.
+// Some Mongoose versions run transforms again on the hydrated document.
+const captureDelete = <T>(query: HookContext<T>): void => {
+  // Caller projections need the full pre-read. Schema select:false exclusions
+  // are applied later and must remain excluded from the recorded result.
+  if (!isEmpty(query.projection())) return
+  let captured = false
+  query.transform((result) => {
+    if (captured) return result
+    captured = true
+    // Older drivers always wrap the result, even without rawResult.
+    const raw: unknown = result
+    const doc = isObjectLike(raw) && !('_id' in raw) ? raw.value : raw
+    if (isObjectLike(doc) && doc._id !== undefined) {
+      query._context.deletedDocs = [cloneSnapshot(doc) as HydratedDocument<T>]
+    }
+    return result
+  })
+}
+
+// A count cannot tell us which documents were removed. An equality on
+// _id fixes the target, and an unfiltered deleteMany matches every row.
+const needsCheck = <T>(query: HookContext<T>): boolean => {
+  const filter = query.getFilter()
+  if (query.op === 'deleteMany' && isEmpty(filter)) return false
+  const id = filter._id
+  return id === undefined || (isObjectLike(id) && id._bsontype !== 'ObjectId' && id._bsontype !== 'ObjectID')
+}
+
+const confirmedGone = async <T>(query: HookContext<T>, docs: HydratedDocument<T>[], opts: PluginOptions<T>): Promise<boolean> => {
+  const { session } = query.getOptions()
+  try {
+    for (const batch of chunk(docs, 1000)) {
+      const check = query.model.exists({ _id: { $in: batch.map((doc) => doc._id) } }).read('primary')
+      if (session !== undefined) check.session(session)
+      if (await check.exec()) return false
+    }
+    return true
+  } catch (error) {
+    reportWriteFailure(error as Error, opts.onError ?? console.error)
+    return false
+  }
+}
 
 export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
   schema.pre(deleteMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
@@ -21,6 +66,8 @@ export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
       ignoreEvent: options.ignoreEvent as boolean,
       ignorePatchHistory: options.ignorePatchHistory as boolean,
     }
+
+    if (this.op.startsWith('find')) captureDelete(this)
 
     // Match the write's selection without applying its return projection to preDelete.
     const readOptions = {
@@ -54,21 +101,22 @@ export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const options = this.getOptions()
     if (isHookIgnored(options)) return
     if (!this._context) return
+    if ((opts.patchHistoryDisabled || options.ignorePatchHistory) && (!opts.eventDeleted || options.ignoreEvent)) return
 
     const docs = this._context.deletedDocs
     if (!docs) return
+    let verify: boolean
     if (this.op.startsWith('find')) {
       const returned = (options.rawResult || options.includeResultMetadata ? (result as { value: unknown }).value : result) as HydratedDocument<T> | null
       if (!returned) return
-      if (returned._id !== undefined && String(returned._id) !== String(docs[0]?._id)) {
-        // A concurrent writer changed eligibility after the pre-hook. Do not log the survivor.
-        if (!isEmpty(this.projection())) return
-        this._context.deletedDocs = [typeof returned.toObject === 'function' ? (returned.toObject(toObjectOptions) as HydratedDocument<T>) : returned]
-      }
+      verify = returned._id === undefined
+      if (!verify && String(returned._id) !== String(docs[0]?._id)) return
     } else {
       const count = (result as { deletedCount?: number }).deletedCount
       if (count !== undefined && count !== docs.length) return
+      verify = needsCheck(this)
     }
+    if (verify && !(await confirmedGone<T>(this, docs, opts))) return
     await deletePatch(opts, this._context)
   })
 }

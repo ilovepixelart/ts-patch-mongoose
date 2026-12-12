@@ -181,7 +181,11 @@ export default Book
 
 The plugin reads matching documents on the primary before deletion. It uses the query’s collation, hint and session, and honors the sort on `findOneAndDelete`. A return projection does not limit the fields passed to `preDelete`. Throwing from this hook stops the delete.
 
-Concurrent writes can change the target after the hook runs. The plugin skips history and events for a missing result or a mismatched deletion count. If a different ID comes back, it uses the returned document when unprojected and skips a projected replacement. An excluded ID or an unchanged count can hide a substitution. These checks cannot undo work already performed by the hook. For atomic cascades, use a transaction and pass the same session to the parent delete and all writes inside the hook.
+For an unprojected `findOneAndDelete`, history and events use the document MongoDB returned before Mongoose adds defaults. This includes changes made after the hook ran and rows that only matched after the initial read. The hook runs once for the original candidates and never runs for a late match.
+
+Projected and count-only deletes use the initial snapshot, so same-ID changes can be stale. The plugin skips history and events for missing results, mismatched counts or a different returned ID. When a projection hides the ID or a count-only delete has an ambiguous target, it checks the primary for surviving candidates in batches of 1,000 IDs. Any survivor suppresses the entire batch of history and events. Direct ID deletes with a visible ID and unfiltered `deleteMany({})` need no extra read.
+
+These checks cannot distinguish a separate deletion or ID reuse, or undo a cascade. For atomic cascades, use a transaction and pass the same session to the parent delete and all writes inside the hook.
 
 ## Field visibility in updates
 

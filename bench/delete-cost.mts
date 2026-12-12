@@ -26,23 +26,39 @@ try {
   const meter = createMeter(mongoose.connection.getClient(), db)
   let emitted: number[]
   patchEventEmitter.on('deleted', ({ oldDoc }: { oldDoc: { rank: number } }) => emitted.push(oldDoc.rank))
-  for (const sorted of [false, true]) {
+  const scenarios = {
+    direct: (id: mongoose.Types.ObjectId) => Item.findByIdAndDelete(id).exec(),
+    sorted: () => Item.findOneAndDelete({}, { sort: { rank: -1 } }).exec(),
+    projected: () => Item.findOneAndDelete({ rank: 99 }).select({ _id: 0, rank: 1 }).exec(),
+    byId: (id: mongoose.Types.ObjectId) => Item.deleteOne({ _id: id }).exec(),
+    filtered: () => Item.deleteOne({ rank: 99 }).exec(),
+    filteredMany: () => Item.deleteMany({ rank: { $gte: 0 } }).exec(),
+    all: () => Item.deleteMany({}).exec(),
+  }
+  for (const [scenario, run] of Object.entries(scenarios)) {
     const times = []
     let commands: Record<string, number> | undefined
-    for (let i = -3; i < 15; i++) {
+    for (let i = -5; i < 30; i++) {
       await History.collection.deleteMany({})
       await Item.collection.deleteMany({})
       const { insertedIds } = await Item.collection.insertMany(Array.from({ length: 100 }, (_, rank) => ({ rank })))
       selected = undefined
       emitted = []
-      const { counts, ms } = await meter.during(() => (sorted ? Item.findOneAndDelete({}, { sort: { rank: -1 } }).exec() : Item.findByIdAndDelete(insertedIds[99]).exec()))
-      const expected = sorted && legacy ? 0 : 99
+      const id = insertedIds[99]
+      assert.ok(id)
+      const { counts, ms } = await meter.during(async () => run(id))
+      const many = scenario === 'filteredMany' || scenario === 'all'
+      const expected = many ? Array.from({ length: 100 }, (_, rank) => rank) : [scenario === 'sorted' && legacy ? 0 : 99]
       assert.equal(await Item.exists({ rank: 99 }), null)
-      assert.equal(selected, expected)
-      assert.deepEqual(emitted, [expected])
+      assert.equal(await Item.countDocuments(), 100 - expected.length)
+      assert.equal(selected, expected[0])
       assert.deepEqual(
-        (await History.find().lean()).map((row) => row.doc.rank),
-        [expected],
+        emitted.sort((a, b) => a - b),
+        expected,
+      )
+      assert.deepEqual(
+        (await History.find().lean()).map((row) => row.doc.rank).sort((a, b) => a - b),
+        expected,
       )
       if (i >= 0) {
         commands ??= counts
@@ -50,7 +66,7 @@ try {
         times.push(ms)
       }
     }
-    console.log(JSON.stringify({ sorted, selected, commands, medianMs: median(times) }))
+    console.log(JSON.stringify({ scenario, selected, commands, medianMs: median(times) }))
   }
 } finally {
   await mongoose.disconnect()
