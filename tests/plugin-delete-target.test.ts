@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { model, Schema, Types } from 'mongoose'
-import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
+import { connection, model, Schema, Types } from 'mongoose'
+import { patchEventEmitter, patchHistoryPlugin, withPatchTransaction } from '../src/index'
 import { HistoryModel } from '../src/model'
 import { isMongooseLessThan8 } from '../src/version'
 import server from './mongo/server'
@@ -43,6 +43,57 @@ describe('delete target', () => {
       { label: 'a', rank: 2 },
     ])
   })
+  it.each(['deleteMany', 'deleteOne', 'findOneAndDelete'] as const)('releases snapshots on a retained %s query after recording', async (method) => {
+    const query = { deleteMany: () => Item.deleteMany({}), deleteOne: () => Item.deleteOne({}), findOneAndDelete: () => Item.findOneAndDelete({}) }[method]()
+    await query.exec()
+    expect(query).not.toHaveProperty('_context.deletedDocs')
+    const count = method === 'deleteMany' ? 2 : 1
+    expect(event).toHaveBeenCalledTimes(count)
+    expect(await HistoryModel.countDocuments()).toBe(count)
+  })
+
+  it('releases the original snapshot when preDelete vetoes a write', async () => {
+    const veto = new Error('veto')
+    preDelete.mockRejectedValueOnce(veto)
+    const query = Item.deleteMany({})
+    await expect(query.exec()).rejects.toBe(veto)
+    expect(query).not.toHaveProperty('_context.deletedDocs')
+    expect(await Item.countDocuments()).toBe(2)
+    expect(event).not.toHaveBeenCalled()
+  })
+
+  it('releases snapshots without replacing a failed database write', async () => {
+    const failure = new Error('delete failed')
+    vi.spyOn(Item.collection, 'deleteMany').mockImplementationOnce(() => {
+      throw failure
+    })
+    const query = Item.deleteMany({})
+    await expect(query.exec()).rejects.toBe(failure)
+    expect(preDelete).toHaveBeenCalledOnce()
+    expect(query).not.toHaveProperty('_context.deletedDocs')
+    expect(event).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])('releases snapshots before a transaction settles (commit=%s)', async (commit) => {
+    const abort = new Error('rollback')
+    const run = withPatchTransaction(connection, async (session) => {
+      const query = Item.deleteMany({ rank: 1 }, { session })
+      await query.exec()
+      expect(query).not.toHaveProperty('_context.deletedDocs')
+      expect(event).not.toHaveBeenCalled()
+      if (!commit) throw abort
+    })
+    if (commit) {
+      await run
+      expect(event).toHaveBeenCalledExactlyOnceWith({ oldDoc: expect.objectContaining({ label: 'A' }) })
+    } else {
+      await expect(run).rejects.toBe(abort)
+      expect(event).not.toHaveBeenCalled()
+    }
+    expect(await HistoryModel.countDocuments()).toBe(commit ? 1 : 0)
+    expect(await Item.countDocuments()).toBe(commit ? 1 : 2)
+  })
+
   it.each(['deleteOne', 'deleteMany', 'findOneAndDelete'] as const)('suppresses phantom history if %s loses its only match', async (method) => {
     compete = true
     const filter = { rank: 1, label: 'A' }
@@ -180,7 +231,9 @@ describe('delete target', () => {
 
   it('suppresses incomplete batch history when a late insert raises the deletion count', async () => {
     late = true
-    const result = await Item.deleteMany({})
+    const query = Item.deleteMany({})
+    const result = await query.exec()
+    expect(query).not.toHaveProperty('_context.deletedDocs')
     expect(result.deletedCount).toBe(3)
     expect(preDelete).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.objectContaining({ rank: 1 }), expect.objectContaining({ rank: 2 })]))
     expect(event).not.toHaveBeenCalled()

@@ -97,14 +97,21 @@ export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     }
   })
 
+  // Failed writes and rejected pre hooks bypass the normal result handler.
+  schema.post(deleteMethods as MongooseQueryMiddleware[], { document: false, query: true }, function (this: HookContext<T>, error: Error, _result: unknown, next: (error: Error) => void) {
+    delete this._context?.deletedDocs
+    next(error)
+  })
+
   schema.post(deleteMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>, result: unknown) {
+    // Retained queries should not keep the entire batch alive, even on early returns.
+    const docs = this._context?.deletedDocs
+    if (!docs) return
+    delete this._context.deletedDocs
     const options = this.getOptions()
     if (isHookIgnored(options)) return
-    if (!this._context) return
     if ((opts.patchHistoryDisabled || options.ignorePatchHistory) && (!opts.eventDeleted || options.ignoreEvent)) return
 
-    const docs = this._context.deletedDocs
-    if (!docs) return
     let verify: boolean
     if (this.op.startsWith('find')) {
       const returned = (options.rawResult || options.includeResultMetadata ? (result as { value: unknown }).value : result) as HydratedDocument<T> | null
@@ -117,6 +124,6 @@ export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
       verify = needsCheck(this)
     }
     if (verify && !(await confirmedGone<T>(this, docs, opts))) return
-    await deletePatch(opts, this._context)
+    await deletePatch(opts, { ...this._context, deletedDocs: docs })
   })
 }
