@@ -325,3 +325,21 @@ law ttl_negative_drops:
   for +secs: Nat
   for frac: Bool
   {Tt.ttl(Tt.Ttl{e}, Tt.Millis{True{}, secs, frac}) == Tt.R{Tt.NoIndex{}, False{}} : Tt.Outcome}
+
+# Disabling expiry twice cannot accidentally enable immediate expiry.
+law ttl_disabled_stays_disabled:
+  for neg: Bool
+  for frac: Bool
+  {Tt.ttl(Tt.NoIndex{}, Tt.Millis{neg, 0n, frac}) == Tt.R{Tt.NoIndex{}, False{}} : Tt.Outcome}
+
+law ttl_preserves_empty:
+  for +i: Tt.Index
+  {Tt.ttl(i, Tt.Empty{}) == Tt.R{i, True{}} : Tt.Outcome}
+
+law ttl_preserves_invalid:
+  for +i: Tt.Index
+  {Tt.ttl(i, Tt.Invalid{}) == Tt.R{i, True{}} : Tt.Outcome}
+
+law ttl_preserves_toolong:
+  for +i: Tt.Index
+  {Tt.ttl(i, Tt.TooLong{}) == Tt.R{i, True{}} : Tt.Outcome}

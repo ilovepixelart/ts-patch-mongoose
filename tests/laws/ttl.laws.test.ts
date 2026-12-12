@@ -127,22 +127,21 @@ describe('setPatchHistoryTTL keeps the laws of laws/ttl.bend', () => {
     expect(kept).toBeGreaterThan(0)
   }, 120_000)
 
-  // Characterization: 0 drops an existing index, but with none it creates one of 0 seconds, under which
-  // MongoDB deletes every history entry at its next TTL pass. '0s' and '500ms' do the same.
-  it('characterization: a TTL of 0 with no index creates an index that expires history immediately', async () => {
-    if ((await indexNow()).$ === 'Ttl') await HistoryModel.collection.dropIndex('createdAt_1_TTL')
-    await setPatchHistoryTTL(0)
-    expect(await indexNow()).toEqual({ $: 'Ttl', secs: 0 })
+  it.each([0, '0s', '500ms', -1000] as const)('disables expiry repeatedly for %s', async (input) => {
+    const errors: Error[] = []
+    await setPatchHistoryTTL('1y')
+    for (let i = 0; i < 2; i++) {
+      await setPatchHistoryTTL(input, (error) => errors.push(error))
+      expect(await indexNow()).toEqual({ $: 'NoIndex' })
+    }
+    expect(errors).toEqual([])
   })
 
-  // Characterization: an input ms cannot parse, or one beyond MongoDB's limit, drops the existing index
-  // before the create fails, so the history keeps no TTL at all.
-  it('characterization: an unparseable or too long TTL loses the existing index', async () => {
-    for (const input of ['one day', '69y'] as Duration[]) {
-      await setPatchHistoryTTL('1d')
-      const errors: Error[] = []
-      await setPatchHistoryTTL(input, (error) => errors.push(error))
-      expect([input, await indexNow(), errors.length]).toEqual([input, { $: 'NoIndex' }, 1])
-    }
+  it.each(['one day', '', '69y', Number.NaN, Infinity, -Infinity, (MAX_SECONDS + 1) * SECOND])('preserves the current index for invalid duration %s', async (input) => {
+    await setPatchHistoryTTL('1y')
+    const errors: Error[] = []
+    await setPatchHistoryTTL(input as Duration, (error) => errors.push(error))
+    expect(await indexNow()).toEqual({ $: 'Ttl', secs: YEAR / SECOND })
+    expect(errors).toEqual([expect.any(RangeError)])
   })
 })

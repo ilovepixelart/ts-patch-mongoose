@@ -141,32 +141,30 @@ export const toObjectOptions: ToObjectOptions = {
 export const setPatchHistoryTTL = async (ttl: Duration, onError?: (error: Error) => void): Promise<void> => {
   const name = 'createdAt_1_TTL'
   try {
-    const indexes = await HistoryModel.collection.indexes()
-    const existingIndex = indexes?.find((index) => index.name === name)
+    // Preserve the legacy undefined reset for JavaScript callers. MongoDB
+    // treats a zero-second TTL as immediate expiry, not as a disabled index.
+    const milliseconds = ttl === undefined ? 0 : ms(ttl)
+    const expireAfterSeconds = Math.trunc(milliseconds / 1000)
+    if (!Number.isFinite(milliseconds) || expireAfterSeconds > 2147483647) {
+      throw new RangeError('Invalid history TTL. Expected a duration up to 2147483647 seconds.')
+    }
 
-    if (!ttl && existingIndex) {
-      await HistoryModel.collection.dropIndex(name)
+    const collection = HistoryModel.collection
+    const existing = (await collection.indexes()).find((index) => index.name === name)
+    if (milliseconds < 1000) {
+      if (existing) await collection.dropIndex(name)
       return
     }
-
-    const milliseconds = ms(ttl)
-
-    if (milliseconds < 1000 && existingIndex) {
-      await HistoryModel.collection.dropIndex(name)
+    if (!existing) {
+      await collection.createIndexes([{ key: { createdAt: 1 }, expireAfterSeconds, name }])
       return
     }
+    if (existing.expireAfterSeconds === expireAfterSeconds) return
 
-    const expireAfterSeconds = milliseconds / 1000
-
-    if (existingIndex?.expireAfterSeconds === expireAfterSeconds) {
-      return
-    }
-
-    if (existingIndex) {
-      await HistoryModel.collection.dropIndex(name)
-    }
-
-    await HistoryModel.collection.createIndexes([{ key: { createdAt: 1 }, expireAfterSeconds, name }])
+    // In-place updates keep the old retention policy if the command fails.
+    const db = HistoryModel.db.db
+    if (!db) throw new Error('History database disconnected')
+    await db.command({ collMod: collection.name, index: { name, expireAfterSeconds } })
   } catch (err) {
     const handler = onError ?? console.error
     handler(err as Error)

@@ -180,72 +180,24 @@ function io_eff(k, run) {
 // Program
 // =======
 
-function $created(_neg_0, _secs_0) {
-  if (!_neg_0) {
-    return {$: "R", "index": {$: "Ttl", "secs": _secs_0}, "error": false};
-  } else {
-    if (_secs_0 == 0) {
-      return {$: "R", "index": {$: "Ttl", "secs": 0}, "error": false};
-    } else {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
-    }
-  }
-}
-
-function $same(_frac_0, _secs_0, _e_0) {
-  if (_frac_0) {
-    return false;
-  } else {
-    return $Nat_is_eq(_secs_0, _e_0);
-  }
-}
-
-function $kept(_keep_0, _secs_0, _e_0) {
-  if (_keep_0) {
-    return {$: "R", "index": {$: "Ttl", "secs": _e_0}, "error": false};
-  } else {
-    return {$: "R", "index": {$: "Ttl", "secs": _secs_0}, "error": false};
-  }
-}
-
-function $existing(_e_0, _neg_0, _secs_0, _frac_0) {
-  if (_neg_0) {
-    return {$: "R", "index": {$: "NoIndex"}, "error": false};
-  } else {
-    if (_secs_0 == 0) {
-      return {$: "R", "index": {$: "NoIndex"}, "error": false};
-    } else {
-      return $kept($$same(_frac_0, _secs_0, _e_0), _secs_0, _e_0);
-    }
-  }
-}
-
 function $ttl(_index_0, _input_0) {
-  if (_index_0.$ === "NoIndex") {
-    if (_input_0.$ === "Empty") {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
-    } else if (_input_0.$ === "Invalid") {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
-    } else if (_input_0.$ === "TooLong") {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
-    } else {
-      const _neg_0 = _input_0["neg"];
-      const _secs_0 = _input_0["secs"];
-      return $created(_neg_0, _secs_0);
-    }
+  if (_input_0.$ === "Empty") {
+    return {$: "R", "index": _index_0, "error": true};
+  } else if (_input_0.$ === "Invalid") {
+    return {$: "R", "index": _index_0, "error": true};
+  } else if (_input_0.$ === "TooLong") {
+    return {$: "R", "index": _index_0, "error": true};
   } else {
-    const _e_0 = _index_0["secs"];
-    if (_input_0.$ === "Empty") {
+    const _t_0 = _input_0["neg"];
+    if (_t_0) {
       return {$: "R", "index": {$: "NoIndex"}, "error": false};
-    } else if (_input_0.$ === "Invalid") {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
-    } else if (_input_0.$ === "TooLong") {
-      return {$: "R", "index": {$: "NoIndex"}, "error": true};
     } else {
-      const _neg_1 = _input_0["neg"];
-      const _secs_1 = _input_0["secs"];
-      const _frac_1 = _input_0["frac"];
-      return $existing(_e_0, _neg_1, _secs_1, _frac_1);
+      const _t_1 = _input_0["secs"];
+      if (_t_1 == 0) {
+        return {$: "R", "index": {$: "NoIndex"}, "error": false};
+      } else {
+        return {$: "R", "index": {$: "Ttl", "secs": _t_1}, "error": false};
+      }
     }
   }
 }
@@ -254,24 +206,7 @@ function $index_of(_r_0) {
   const _index_0 = _r_0["index"];
   return _index_0;
 }
-
-function $Nat_is_eq(_a_0, _b_0) {
-  return $Cmp_is_eq(cmp_new(_a_0, _b_0));
-}
-
-function $Cmp_is_eq(_c_0) {
-  if (_c_0.$ === "EQ") {
-    return true;
-  } else {
-    return false;
-  }
-}
-
-const $$same = $same;export default {
-  "created": run_lib((a0,a1) => run_loop($created(a0,nat_in(a1))), 2),
-  "same": run_lib((a0,a1,a2) => run_loop($same(a0,nat_in(a1),nat_in(a2))), 3),
-  "kept": run_lib((a0,a1,a2) => run_loop($kept(a0,nat_in(a1),nat_in(a2))), 3),
-  "existing": run_lib((a0,a1,a2,a3) => run_loop($existing(nat_in(a0),a1,nat_in(a2),a3)), 4),
+export default {
   "ttl": run_lib((a0,a1) => run_loop($ttl(a0,a1)), 2),
   "index_of": run_lib((a0) => run_loop($index_of(a0)), 1),
 };
