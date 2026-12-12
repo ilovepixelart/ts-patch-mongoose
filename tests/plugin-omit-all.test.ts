@@ -32,6 +32,22 @@ describe('plugin - omit all', () => {
     await mongoose.connection.collection('history').deleteMany({})
   })
 
+  it('keeps the first event snapshot when a later save changes only an omitted array field', async () => {
+    const schema = new mongoose.Schema({ items: [{ name: String, qty: Number }] })
+    schema.plugin(patchHistoryPlugin, { omit: ['__v', 'items.qty'], eventUpdated: 'items-updated' })
+    const Cart = model('OmittedQuantity', schema)
+    const { insertedId } = await Cart.collection.insertOne({ items: [] })
+    const cart = await Cart.findById(insertedId).orFail()
+    cart.items.push({ name: 'i1', qty: 1 })
+    await cart.save()
+    expect(em.emit).toHaveBeenCalledOnce()
+    cart.items[0].qty = 3
+    await cart.save()
+    expect((await Cart.collection.findOne({ _id: insertedId }))?.items[0].qty).toBe(3)
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith('items-updated', expect.objectContaining({ doc: expect.objectContaining({ items: [expect.objectContaining({ qty: 1 })] }) }))
+    expect(await HistoryModel.countDocuments({ collectionId: insertedId })).toBe(1)
+  })
+
   it('should createHistory', async () => {
     const user = await UserModel.create({ name: 'John', role: 'user' })
     expect(user.name).toBe('John')

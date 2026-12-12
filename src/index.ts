@@ -9,7 +9,8 @@ import { isMongooseLessThan7, isMongooseLessThan8 } from './version'
 import type { HydratedDocument, Model, Schema, Types } from 'mongoose'
 import type { PatchContext, PluginOptions } from './types'
 
-const remove = isMongooseLessThan7 ? 'remove' : 'deleteOne'
+// Mongoose 6 dispatches separate document middleware for the two methods.
+const documentDeletes = isMongooseLessThan7 ? ['remove', 'deleteOne'] : ['deleteOne']
 
 export { default as patchEventEmitter } from './em'
 export { setPatchHistoryTTL } from './helpers'
@@ -68,12 +69,12 @@ export const patchHistoryPlugin = <T>(schema: Schema<T>, opts: PluginOptions<T>)
   // In Mongoose 8, doc.deleteOne() returns a query for easier chaining, as well as consistency with doc.updateOne().
   if (isMongooseLessThan8) {
     type LegacySchema = {
-      pre(name: string, options: { document: boolean; query: boolean }, fn: (this: HydratedDocument<T>) => Promise<void>): void
-      post(name: string, options: { document: boolean; query: boolean }, fn: (this: HydratedDocument<T>) => Promise<void>): void
+      pre(name: string[], options: { document: boolean; query: boolean }, fn: (this: HydratedDocument<T>) => Promise<void>): void
+      post(name: string[], options: { document: boolean; query: boolean }, fn: (this: HydratedDocument<T>) => Promise<void>): void
     }
     const legacySchema = schema as unknown as LegacySchema
 
-    legacySchema.pre(remove, { document: true, query: false }, async function (this: HydratedDocument<T>) {
+    legacySchema.pre(documentDeletes, { document: true, query: false }, async function (this: HydratedDocument<T>) {
       const original = this.toObject(toObjectOptions) as HydratedDocument<T>
 
       if (opts.preDelete && !isEmpty(original)) {
@@ -81,7 +82,7 @@ export const patchHistoryPlugin = <T>(schema: Schema<T>, opts: PluginOptions<T>)
       }
     })
 
-    legacySchema.post(remove, { document: true, query: false }, async function (this: HydratedDocument<T>) {
+    legacySchema.post(documentDeletes, { document: true, query: false }, async function (this: HydratedDocument<T>) {
       const original = this.toObject(toObjectOptions) as HydratedDocument<T>
       const model = this.constructor as Model<T>
 

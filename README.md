@@ -179,7 +179,11 @@ export default Book
 
 ## Delete targets and cascades
 
-The plugin reads matching documents on the primary before deletion. It uses the query’s collation, hint and session, and honors the sort on `findOneAndDelete`. A return projection does not limit the fields passed to `preDelete`. Throwing from this hook stops the delete.
+For query deletes, the plugin reads matching documents on the primary before deletion. It uses the query’s collation, hint and session, and honors the sort on `findOneAndDelete`. A return projection does not limit the fields passed to `preDelete`. Throwing from this hook stops the delete.
+
+On Mongoose 6, both `doc.remove()` and `doc.deleteOne()` run the document hooks. These methods and Mongoose 7’s `doc.deleteOne()` use the in-memory document, so projections and unsaved edits affect the snapshot. On Mongoose 8 and later, `doc.deleteOne()` uses query middleware.
+
+On Mongoose 7.8, always pass the transaction session explicitly to `doc.deleteOne({ session })`. With only `transactionAsyncLocalStorage`, the document deletion can survive rollback even when the child deletes and history roll back. This also applies inside `withPatchTransaction`.
 
 For an unprojected `findOneAndDelete`, history and events use the document MongoDB returned before Mongoose adds defaults. This includes changes made after the hook ran and rows that only matched after the initial read. The hook runs once for the original candidates and never runs for a late match.
 

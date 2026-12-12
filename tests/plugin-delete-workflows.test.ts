@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { model, Schema, Types } from 'mongoose'
-import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
+import mongoose, { model, Schema, Types } from 'mongoose'
+import { patchEventEmitter, patchHistoryPlugin, withPatchTransaction } from '../src/index'
 import { HistoryModel } from '../src/model'
 import server from './mongo/server'
 
@@ -73,22 +73,23 @@ describe('mixed delete cascades', () => {
     await Promise.all([Parent, Route, Row, Group, Freight, Sale, Guarded, HistoryModel].map((m) => m.collection.deleteMany({})))
   })
 
-  it.each(['single', 'batch'])('keeps database IDs and business keys separate for a %s cascade', async (mode) => {
+  it.each(['single', 'document', 'batch'])('keeps database IDs and business keys separate for a %s cascade', async (mode) => {
     const first = await seed(10, 1)
     const second = await seed(20, 1)
     const untouched = await seed(30, 2)
-    const deleted = mode === 'single' ? [first] : [first, second]
+    const deleted = mode !== 'batch' ? [first] : [first, second]
     if (mode === 'single') expect((await Parent.findOneAndDelete({ refId: 10 }).exec())?._id).toEqual(first.parent)
+    else if (mode === 'document') await (await Parent.findById(first.parent).orFail()).deleteOne()
     else expect((await Parent.deleteMany({ owner: 1 }).exec()).deletedCount).toBe(2)
     expect(removeRows).not.toHaveBeenCalled()
     expect(removeSales).toHaveBeenCalledOnce()
-    const keep = mode === 'single' ? [second, untouched] : [untouched]
+    const keep = mode !== 'batch' ? [second, untouched] : [untouched]
     const ids = keep.map((d) => String(d.parent)).sort()
     expect((await Parent.distinct('_id')).map(String).sort()).toEqual(ids)
     for (const collection of [Route.collection, Row.collection, Group.collection]) {
       expect((await collection.find().toArray()).map((d) => String(d.parent)).sort()).toEqual(ids)
     }
-    const sales = mode === 'single' ? [120, 130] : [130]
+    const sales = mode !== 'batch' ? [120, 130] : [130]
     expect((await Freight.distinct('id')).sort()).toEqual(sales)
     expect((await Sale.distinct('freightId')).sort()).toEqual(sales)
     const queued = JSON.parse(JSON.stringify(jobs))
@@ -100,6 +101,71 @@ describe('mixed delete cascades', () => {
     const history = await HistoryModel.find().lean()
     expect(history.map((h) => h.modelName).sort()).toEqual([...deleted.map(() => 'CascadeGroup'), ...deleted.map(() => 'CascadeParent')])
     for (const h of history) expect(h.doc).not.toHaveProperty('jobName')
+  })
+
+  it('stops a document delete when its cleanup vetoes the write', async () => {
+    const { route } = await seed(10, 1)
+    const error = new Error('blocked')
+    removeRows.mockRejectedValueOnce(error)
+    const doc = await Route.findById(route).orFail()
+    await expect(doc.deleteOne()).rejects.toBe(error)
+    expect(removeRows).toHaveBeenCalledOnce()
+    expect(await Route.countDocuments()).toBe(1)
+    expect(await Row.countDocuments()).toBe(1)
+    expect(jobs).toEqual([])
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
+  it('rolls back a document delete and its history with an explicit session', async () => {
+    await seed(10, 1)
+    const error = new Error('abort')
+    await expect(
+      withPatchTransaction(mongoose.connection, async (session) => {
+        const doc = await Group.findOne().session(session).orFail()
+        await doc.deleteOne({ session })
+        expect(await Group.countDocuments().session(session)).toBe(0)
+        expect(await HistoryModel.countDocuments().session(session)).toBe(1)
+        expect(jobs).toEqual([])
+        throw error
+      }),
+    ).rejects.toBe(error)
+    expect(await Group.countDocuments()).toBe(1)
+    expect(await HistoryModel.countDocuments()).toBe(0)
+    expect(jobs).toEqual([])
+  })
+
+  const [major, minor] = mongoose.version.split('.').map(Number)
+  const supportsALS = major > 8 || (major === 8 && minor >= 4) || (major === 7 && minor >= 8)
+  it.skipIf(!supportsALS).each(['implicit', 'explicit'])('compares native and tracked cascade rollback with an %s session', async (mode) => {
+    await seed(10, 1)
+    const error = new Error('abort')
+    mongoose.set('transactionAsyncLocalStorage' as never, true as never)
+    try {
+      // Sale has no plugin. Mongoose 7 document deletes bypass the implicit session.
+      await expect(
+        mongoose.connection.transaction(async (session) => {
+          await (await Sale.findOne().orFail()).deleteOne(mode === 'explicit' ? { session } : {})
+          throw error
+        }),
+      ).rejects.toBe(error)
+      const nativeCount = await Sale.countDocuments()
+      expect(nativeCount).toBe(major === 7 && mode === 'implicit' ? 0 : 1)
+      if (!nativeCount) await Sale.collection.insertOne({ freightId: 110 })
+      await expect(
+        withPatchTransaction(mongoose.connection, async (session) => {
+          await (await Parent.findOne().orFail()).deleteOne(mode === 'explicit' ? { session } : {})
+          for (const m of [Route, Row, Group, Freight, Sale]) expect(await m.countDocuments()).toBe(0)
+          expect(jobs).toEqual([])
+          throw error
+        }),
+      ).rejects.toBe(error)
+      expect(await Parent.countDocuments()).toBe(nativeCount)
+      for (const m of [Route, Row, Group, Freight, Sale]) expect(await m.collection.countDocuments()).toBe(1)
+      expect(await HistoryModel.countDocuments()).toBe(0)
+      expect(jobs).toEqual([])
+    } finally {
+      mongoose.set('transactionAsyncLocalStorage' as never, false as never)
+    }
   })
 
   it('keeps hidden arrays out of route cleanup and queued snapshots while bypassing row hooks', async () => {
