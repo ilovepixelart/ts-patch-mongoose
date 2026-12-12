@@ -153,22 +153,28 @@ const dynamicPath = <T>(schema: Schema<T>, path: string) => {
   return type === 'Mixed' || type === 'Map' || schema.pathType(path) === 'adhocOrUndefined'
 }
 
+const serverEvaluated = (operator: string, value: unknown): boolean => {
+  if (!isObjectLike(value)) return false
+  if (operator === '$pull') return !numericAllowList(value)
+  return operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)
+}
+
+const operatorNeedsReadback = <T>(schema: Schema<T>, operator: string, fields: unknown): boolean => {
+  if (!operator.startsWith('$')) return dynamicPath(schema, operator)
+  if (!isObjectLike(fields)) return false
+  for (const [path, value] of Object.entries(fields)) {
+    if (dynamicPath(schema, path)) return true
+    if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
+    if (serverEvaluated(operator, value)) return true
+  }
+  return false
+}
+
 const needsReadback = <T>(schema: Schema<T>, update: unknown): boolean => {
   if (Array.isArray(update)) return true
   if (!isObjectLike(update)) return false
   for (const [operator, fields] of Object.entries(update)) {
-    if (!operator.startsWith('$')) {
-      if (dynamicPath(schema, operator)) return true
-      continue
-    }
-    if (!isObjectLike(fields)) continue
-    for (const [path, value] of Object.entries(fields)) {
-      if (dynamicPath(schema, path)) return true
-      if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
-      if (!isObjectLike(value)) continue
-      if (operator === '$pull' && !numericAllowList(value)) return true
-      if (operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)) return true
-    }
+    if (operatorNeedsReadback(schema, operator, fields)) return true
   }
   return false
 }
