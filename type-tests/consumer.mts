@@ -34,6 +34,9 @@ export const outcome: Promise<number> = withPatchTransaction(connection, async (
   return checked.inTransaction() ? 1 : 0
 })
 export const keyed: Promise<number> = withPatchTransaction(connection, async () => 42, { serializeBy: 'books:1', readPreference: 'primary' })
+export const cancellable: Promise<number> = withPatchTransaction(connection, async () => 42, { serializeBy: 'books:1', queueSignal: AbortSignal.timeout(500) })
+// @ts-expect-error Only queued transactions accept a queueSignal.
+withPatchTransaction(connection, async () => 42, { queueSignal: new AbortController().signal })
 // @ts-expect-error A serialization key must be a string.
 withPatchTransaction(connection, async () => 42, { serializeBy: 123 })
 // @ts-expect-error The callback result must flow through the helper.
