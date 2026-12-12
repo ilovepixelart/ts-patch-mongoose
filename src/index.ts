@@ -12,6 +12,7 @@ const remove = isMongooseLessThan7 ? 'remove' : 'deleteOne'
 
 export { default as patchEventEmitter } from './em'
 export { setPatchHistoryTTL } from './helpers'
+export { withPatchTransaction } from './transaction'
 export * from './types'
 
 export type { Duration } from './ms'

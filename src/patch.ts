@@ -1,8 +1,9 @@
 import em from './em'
-import { chunk, isEmpty, isFunction } from './helpers'
+import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
 import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
+import { eventQueue } from './transaction'
 
 import type { HydratedDocument, MongooseError, Types } from 'mongoose'
 import type { History, Metadata, PatchContext, PatchEvent, PluginOptions, User } from './types'
@@ -63,11 +64,19 @@ export const getData = async <T>(opts: PluginOptions<T>, doc?: HydratedDocument<
 
 export const emitEvent = <T>(context: PatchContext<T>, event: string | undefined, data: PatchEvent<T>): void => {
   if (event && !context.ignoreEvent) {
-    try {
-      em.emit(event, data)
-    } catch {
-      // Listener errors must not crash patch history recording
-    }
+    const queue = eventQueue()
+    if (queue) {
+      const snapshot = cloneDeep(data)
+      queue.push(() => deliverEvent(event, snapshot))
+    } else deliverEvent(event, data)
+  }
+}
+
+const deliverEvent = <T>(event: string, data: PatchEvent<T>): void => {
+  try {
+    em.emit(event, data)
+  } catch {
+    // Listener errors must not crash patch history recording
   }
 }
 
