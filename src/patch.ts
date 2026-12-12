@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import em from './em'
 import { chunk, cloneDeep, cloneSnapshot, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
@@ -170,24 +171,29 @@ const retryInOrder = async (row: UpdateRow, retry: () => Promise<void>): Promise
   }
 }
 
+// The local queue cannot coordinate other processes. Keep the first retry
+// immediate and stagger subsequent reads so they see the latest winning version.
+const retryVersion = async (row: UpdateRow, attempt: number): Promise<number> => {
+  if (attempt > 1) await delay(1 + Math.floor(Math.random() * Math.min(2 ** (attempt - 1), 32)))
+  return nextVersion(row.collectionName, row.collectionId)
+}
+
 // Re-read the winning version without repeating metadata callbacks or events.
 // Never retry an unknown write outcome or an unrelated unique constraint.
-const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, start = 0): Promise<void> => {
-  for (let attempt = start; ; attempt++) {
-    if (attempt) row.version = await nextVersion(row.collectionName, row.collectionId)
-    try {
-      const options = historyOptions()
-      if (options.session) await HistoryModel.create([row], options)
-      else await HistoryModel.create(row)
+const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, attempt = 0): Promise<void> => {
+  if (attempt) row.version = await retryVersion(row, attempt)
+  try {
+    const options = historyOptions()
+    if (options.session) await HistoryModel.create([row], options)
+    else await HistoryModel.create(row)
+  } catch (cause) {
+    const error = cause as Error & { code?: number }
+    if (eventQueue() || attempt + 1 >= maxVersionAttempts || !versionConflict(error.code, error.message)) {
+      reportWriteFailure(error, onError)
       return
-    } catch (cause) {
-      const error = cause as Error & { code?: number }
-      if (eventQueue() || attempt + 1 >= maxVersionAttempts || !versionConflict(error.code, error.message)) {
-        reportWriteFailure(error, onError)
-        return
-      }
-      if (!attempt) return retryInOrder(row, () => insertUpdate(row, onError, 1))
     }
+    if (!attempt) return retryInOrder(row, () => insertUpdate(row, onError, 1))
+    return insertUpdate(row, onError, attempt + 1)
   }
 }
 
