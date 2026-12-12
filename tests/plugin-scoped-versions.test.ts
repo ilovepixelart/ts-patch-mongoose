@@ -1,9 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { setTimeout as delay } from 'node:timers/promises'
 import { model, Schema, Types } from 'mongoose'
 import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
 import { HistoryModel, versionIndex } from '../src/model'
 import server from './mongo/server'
+
+// Inspect scheduled delays without slowing down the forced collision tests.
+vi.mock('node:timers/promises', async (original) => ({
+  ...(await original<typeof import('node:timers/promises')>()),
+  setTimeout: vi.fn(async () => {}),
+}))
 
 describe('collection-scoped update versions', () => {
   const db = server('scoped-versions')
@@ -44,11 +51,18 @@ describe('collection-scoped update versions', () => {
     const create = vi.spyOn(HistoryModel, 'create').mockRejectedValue(collision)
     await A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })
     expect(create).toHaveBeenCalledTimes(16)
+    const delays = vi.mocked(delay).mock.calls
+    expect(delays).toHaveLength(14)
+    for (const [index, [ms]] of delays.entries()) {
+      expect(ms).toBeGreaterThanOrEqual(1)
+      expect(ms).toBeLessThanOrEqual(Math.min(2 ** (index + 1), 32))
+    }
     expect(onError).toHaveBeenCalledExactlyOnceWith(collision)
     const unrelated = Object.assign(new Error('index: other dup key: conflict'), { code: 11000 })
     create.mockRejectedValue(unrelated)
     await A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })
     expect(create).toHaveBeenCalledTimes(17)
+    expect(delay).toHaveBeenCalledTimes(14)
     expect(onError).toHaveBeenLastCalledWith(unrelated)
     expect(notify).toHaveBeenCalledTimes(2)
     expect(metadata).toHaveBeenCalledTimes(2)
@@ -141,6 +155,7 @@ describe('collection-scoped update versions', () => {
     expect((await A.findById(ids[0]).orFail()).n).toBe((writers * (writers + 1)) / 2)
     expect(await versions(A.collection.name)).toEqual(Array.from({ length: writers }, (_, i) => i))
     expect(inserts).toHaveBeenCalledTimes(2 * writers - 1)
+    expect(delay).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledTimes(writers)
     expect(metadata).toHaveBeenCalledTimes(writers)
     expect(onError).not.toHaveBeenCalled()

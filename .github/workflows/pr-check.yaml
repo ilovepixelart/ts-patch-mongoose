@@ -230,7 +230,9 @@ jobs:
         run: npm run bench:version-writers
 
       - name: Check history and transactional replay under contention
-        run: node .tool-build/bench/concurrent-replay.mjs
+        run: |
+          node .tool-build/bench/concurrent-replay.mjs
+          node .tool-build/bench/concurrent-replay.mjs --processes 4
 
       - name: Check recorded outcomes against the built package
         run: npm run test:audit:claims

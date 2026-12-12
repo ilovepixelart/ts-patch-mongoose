@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import em from './em'
 import { chunk, cloneDeep, cloneSnapshot, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
@@ -187,6 +188,9 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, sta
         return
       }
       if (!attempt) return retryInOrder(row, () => insertUpdate(row, onError, 1))
+      // The local queue cannot coordinate other processes. Stagger repeated
+      // conflicts before reading the next version, keeping the first retry immediate.
+      await delay(1 + Math.floor(Math.random() * Math.min(2 ** attempt, 32)))
     }
   }
 }
