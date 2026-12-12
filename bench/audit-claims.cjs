@@ -169,14 +169,15 @@ test('omit filters history while the update event contains the omitted value', a
   assert.equal(events[0].oldDoc.internal, 'sample')
   assert.equal(events[0].doc.internal, 'changed')
 })
-test('throwing metadata getter leaves the row without metadata or onError notification', async () => {
+test('throwing metadata getter preserves the row and notifies onError once', async () => {
   assert.equal((await History.findOne({ op: 'create' })).metadata.source, 'test')
   rejectMetadata = true
   await Item.updateOne({ sku: 'A' }, { $inc: { n: 1 } })
   const changed = await rows()
   assert.equal(changed.length, 1)
   assert.equal(changed[0].metadata, undefined)
-  assert.deepEqual(errors, [])
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0].message, 'metadata unavailable')
 })
 test('arrayFilters records the actual changed element', async () => {
   await Item.updateOne({ sku: 'A' }, { $set: { 'lines.$[line].v': 1 } }, { arrayFilters: [{ 'line.k': 'x' }] })

@@ -212,6 +212,31 @@ describe('patch tests', () => {
       await expect(getData(opts)).resolves.toEqual([{ name: 'test' }, 'test', undefined])
     })
 
+    it('reports each failed getter once and preserves successful values', async () => {
+      const onError = vi.fn()
+      const failure = new Error('user unavailable')
+      const opts: PluginOptions<User> = {
+        onError,
+        getUser: () => {
+          throw failure
+        },
+        getReason: () => 'reason',
+        getMetadata: async () => {
+          throw new Error('metadata unavailable')
+        },
+      }
+      await expect(getData(opts)).resolves.toEqual([undefined, 'reason', undefined])
+      expect(onError).toHaveBeenCalledTimes(2)
+      expect(onError).toHaveBeenNthCalledWith(1, failure)
+      expect(onError).toHaveBeenNthCalledWith(2, expect.objectContaining({ message: 'metadata unavailable' }))
+    })
+
+    it('normalizes a non-Error rejection from getReason', async () => {
+      const onError = vi.fn()
+      await getData({ onError, getReason: () => Promise.reject('offline') })
+      expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'getReason failed', cause: 'offline' }))
+    })
+
     it('should getValue', () => {
       const item1: PromiseSettledResult<User> = {
         status: 'fulfilled',
