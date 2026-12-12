@@ -215,6 +215,9 @@ jobs:
       - name: Bench
         run: npm run bench
 
+      - name: Exercise the audit cost and contention probes
+        run: npm run bench:audit -- --rounds 5 --contention
+
       - name: Check recorded outcomes against the built package
         run: npm run test:audit:claims
 

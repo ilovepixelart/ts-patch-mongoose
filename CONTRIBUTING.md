@@ -105,6 +105,8 @@ Only the command counts are gated: they do not depend on the machine. A run fail
 
 Build the working tree with `npm run build`, then run `npm run --silent bench:audit -- --contention > audit-results.json`. To measure a release, pass `--build /path/to/package/dist/index.cjs` to the same command. Extract the package under this project so both builds resolve the same Mongoose installation. Use `--rounds 30` to change the measured sample count. Run builds sequentially in alternating order on an idle machine.
 
+Run `npm run test:audit:claims` after building to check database state, history and events on the same operations. These tests describe the observed behavior, including known defects. A fix updates the corresponding assertion and measures the affected operation before and after.
+
 The benchmark reports command counts, wall times per operation, and history rows alongside stored changes. The version, transaction and bulk probes measure candidate designs independently. The contention probe also counts duplicate versions. Setup and verification run outside the timer. Timings are informational.
 
 ## Laws
