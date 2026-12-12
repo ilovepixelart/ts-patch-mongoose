@@ -230,7 +230,10 @@ describe('consumer workflows', () => {
   it('reads across batches and skips a document deleted by a competing write', async () => {
     await Parent.collection.insertMany(Array.from({ length: 501 }, (_, key) => ({ key, legs: [{ code: key === 500 ? 'A' : 'B', active: false }] })))
     competingWrite = () => Parent.collection.deleteOne({ key: 0 })
-    await Parent.findOneAndUpdate({}, { $set: { 'legs.$[leg].active': true } }, { sort: { key: -1 }, arrayFilters: [{ 'leg.code': 'A' }] })
+    const result = await Parent.findOneAndUpdate({}, { $set: { 'legs.$[leg].active': true } }, { sort: { key: -1 }, arrayFilters: [{ 'leg.code': 'A' }] })
+      .select({ key: 1, _id: 0 })
+      .lean()
+    expect(result).toEqual({ key: 500 })
     expect(jobs).toMatchObject([{ payload: { doc: { key: 500, legs: [{ active: true }] } } }])
     expect(await HistoryModel.countDocuments()).toBe(1)
   })
