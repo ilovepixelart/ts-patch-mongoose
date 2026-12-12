@@ -1,0 +1,1458 @@
+{
+  "description": "MongoDB commands by name per profile, operation and size, without and with the plugin. Regenerate with npm run bench:write.",
+  "cells": {
+    "default/save create/1": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "default/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "default/save create/1000": {
+      "without": {
+        "insert": 1000
+      },
+      "with": {
+        "insert": 2000
+      }
+    },
+    "default/save update/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "default/save update/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "find": 2000,
+        "insert": 1000,
+        "update": 1000
+      }
+    },
+    "default/updateOne/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "default/updateOne/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "find": 2000,
+        "insert": 1000,
+        "update": 1000
+      }
+    },
+    "default/updateOne ignoreHook/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "update": 1
+      }
+    },
+    "default/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "default/updateOne ignoreHook/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "update": 1000
+      }
+    },
+    "default/updateMany/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 101,
+        "insert": 100,
+        "update": 1
+      }
+    },
+    "default/updateMany/1000": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 1001,
+        "getMore": 1,
+        "insert": 1000,
+        "update": 1
+      }
+    },
+    "default/replaceOne/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "default/replaceOne/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "find": 2000,
+        "insert": 1000,
+        "update": 1000
+      }
+    },
+    "default/findOneAndUpdate/1": {
+      "without": {
+        "findAndModify": 1
+      },
+      "with": {
+        "find": 2,
+        "findAndModify": 1,
+        "insert": 1
+      }
+    },
+    "default/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "default/findOneAndUpdate/1000": {
+      "without": {
+        "findAndModify": 1000
+      },
+      "with": {
+        "find": 2000,
+        "findAndModify": 1000,
+        "insert": 1000
+      }
+    },
+    "default/findByIdAndUpdate/1": {
+      "without": {
+        "findAndModify": 1
+      },
+      "with": {
+        "find": 2,
+        "findAndModify": 1,
+        "insert": 1
+      }
+    },
+    "default/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "default/findByIdAndUpdate/1000": {
+      "without": {
+        "findAndModify": 1000
+      },
+      "with": {
+        "find": 2000,
+        "findAndModify": 1000,
+        "insert": 1000
+      }
+    },
+    "default/findOneAndReplace/1": {
+      "without": {
+        "findAndModify": 1
+      },
+      "with": {
+        "find": 2,
+        "findAndModify": 1,
+        "insert": 1
+      }
+    },
+    "default/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "default/findOneAndReplace/1000": {
+      "without": {
+        "findAndModify": 1000
+      },
+      "with": {
+        "find": 2000,
+        "findAndModify": 1000,
+        "insert": 1000
+      }
+    },
+    "default/insertMany/1": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "default/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "default/insertMany/1000": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "default/deleteOne/1": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "default/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "default/deleteOne/1000": {
+      "without": {
+        "delete": 1000
+      },
+      "with": {
+        "delete": 1000,
+        "find": 1000,
+        "insert": 1000
+      }
+    },
+    "default/document deleteOne/1": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "default/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "default/document deleteOne/1000": {
+      "without": {
+        "delete": 1000
+      },
+      "with": {
+        "delete": 1000,
+        "find": 1000,
+        "insert": 1000
+      }
+    },
+    "default/findOneAndDelete/1": {
+      "without": {
+        "findAndModify": 1
+      },
+      "with": {
+        "find": 1,
+        "findAndModify": 1,
+        "insert": 1
+      }
+    },
+    "default/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "default/findOneAndDelete/1000": {
+      "without": {
+        "findAndModify": 1000
+      },
+      "with": {
+        "find": 1000,
+        "findAndModify": 1000,
+        "insert": 1000
+      }
+    },
+    "default/findByIdAndDelete/1": {
+      "without": {
+        "findAndModify": 1
+      },
+      "with": {
+        "find": 1,
+        "findAndModify": 1,
+        "insert": 1
+      }
+    },
+    "default/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "default/findByIdAndDelete/1000": {
+      "without": {
+        "findAndModify": 1000
+      },
+      "with": {
+        "find": 1000,
+        "findAndModify": 1000,
+        "insert": 1000
+      }
+    },
+    "default/deleteMany/1": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "default/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "default/deleteMany/1000": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "getMore": 1,
+        "insert": 1
+      }
+    },
+    "default/upsert insert/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "aggregate": 1,
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "default/upsert insert/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "aggregate": 1000,
+        "find": 2000,
+        "insert": 1000,
+        "update": 1000
+      }
+    },
+    "default/upsert match/1": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "aggregate": 1,
+        "find": 2,
+        "insert": 1,
+        "update": 1
+      }
+    },
+    "default/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "default/upsert match/1000": {
+      "without": {
+        "update": 1000
+      },
+      "with": {
+        "aggregate": 1000,
+        "find": 2000,
+        "insert": 1000,
+        "update": 1000
+      }
+    },
+    "history-only/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "history-only/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "history-only/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "history-only/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "history-only/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 101,
+        "insert": 100,
+        "update": 1
+      }
+    },
+    "history-only/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "history-only/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "history-only/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "history-only/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "history-only/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "history-only/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "history-only/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "history-only/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "history-only/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "history-only/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "history-only/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "history-only/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "events-only/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 100
+      }
+    },
+    "events-only/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 100,
+        "update": 100
+      }
+    },
+    "events-only/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 100,
+        "update": 100
+      }
+    },
+    "events-only/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "events-only/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 1,
+        "update": 1
+      }
+    },
+    "events-only/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 100,
+        "update": 100
+      }
+    },
+    "events-only/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100
+      }
+    },
+    "events-only/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100
+      }
+    },
+    "events-only/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100
+      }
+    },
+    "events-only/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 1
+      }
+    },
+    "events-only/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100
+      }
+    },
+    "events-only/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100
+      }
+    },
+    "events-only/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100
+      }
+    },
+    "events-only/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100
+      }
+    },
+    "events-only/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1
+      }
+    },
+    "events-only/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "update": 100
+      }
+    },
+    "events-only/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 100,
+        "update": 100
+      }
+    },
+    "omit/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "omit/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "omit/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "omit/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "omit/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 101,
+        "insert": 100,
+        "update": 1
+      }
+    },
+    "omit/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "omit/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "omit/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "omit/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "omit/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "omit/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "omit/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "omit/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "omit/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "omit/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "omit/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "omit/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "getters/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "getters/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "getters/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "getters/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "getters/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 101,
+        "insert": 100,
+        "update": 1
+      }
+    },
+    "getters/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "getters/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "getters/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "getters/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "getters/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "getters/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "getters/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "getters/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "getters/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "getters/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "getters/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "getters/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "ignore/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "ignore/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "ignore/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "ignore/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "ignore/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "update": 1
+      }
+    },
+    "ignore/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "ignore/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "findAndModify": 100
+      }
+    },
+    "ignore/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "findAndModify": 100
+      }
+    },
+    "ignore/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "findAndModify": 100
+      }
+    },
+    "ignore/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "ignore/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100
+      }
+    },
+    "ignore/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100
+      }
+    },
+    "ignore/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "findAndModify": 100
+      }
+    },
+    "ignore/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "findAndModify": 100
+      }
+    },
+    "ignore/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1
+      }
+    },
+    "ignore/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "ignore/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "transaction/save create/100": {
+      "without": {
+        "insert": 100
+      },
+      "with": {
+        "insert": 200
+      }
+    },
+    "transaction/save update/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "transaction/updateOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "transaction/updateOne ignoreHook/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "update": 100
+      }
+    },
+    "transaction/updateMany/100": {
+      "without": {
+        "update": 1
+      },
+      "with": {
+        "find": 101,
+        "insert": 100,
+        "update": 1
+      }
+    },
+    "transaction/replaceOne/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    },
+    "transaction/findOneAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "transaction/findByIdAndUpdate/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "transaction/findOneAndReplace/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 200,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "transaction/insertMany/100": {
+      "without": {
+        "insert": 1
+      },
+      "with": {
+        "insert": 2
+      }
+    },
+    "transaction/deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "transaction/document deleteOne/100": {
+      "without": {
+        "delete": 100
+      },
+      "with": {
+        "delete": 100,
+        "find": 100,
+        "insert": 100
+      }
+    },
+    "transaction/findOneAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "transaction/findByIdAndDelete/100": {
+      "without": {
+        "findAndModify": 100
+      },
+      "with": {
+        "find": 100,
+        "findAndModify": 100,
+        "insert": 100
+      }
+    },
+    "transaction/deleteMany/100": {
+      "without": {
+        "delete": 1
+      },
+      "with": {
+        "delete": 1,
+        "find": 1,
+        "insert": 1
+      }
+    },
+    "transaction/upsert insert/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "update": 100
+      }
+    },
+    "transaction/upsert match/100": {
+      "without": {
+        "update": 100
+      },
+      "with": {
+        "aggregate": 100,
+        "find": 200,
+        "insert": 100,
+        "update": 100
+      }
+    }
+  }
+}

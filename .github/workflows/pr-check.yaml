@@ -182,6 +182,45 @@ jobs:
           MONGOOSE: ${{ matrix.mongoose-version }}
         run: npm run test:e2e -- --mongoose "$MONGOOSE"
 
+  # Command counts of every operation and option profile with and without the plugin, against
+  # bench/baseline.json. Time and memory are printed, never gated. The run is mostly sequential writes, so
+  # the limit leaves room for a slow runner.
+  bench:
+    name: Bench (command counts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js 24.x
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - name: Installing dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download the MongoDB binary
+        run: node node_modules/mongodb-memory-server/postinstall.js
+
+      - name: Bench tooling tests
+        run: npm run test:bench:tools
+
+      - name: Bench
+        run: npm run bench
+
+      - name: Exercise the audit cost and contention probes
+        run: npm run bench:audit -- --rounds 5 --contention
+
+      - name: Check recorded outcomes against the built package
+        run: npm run test:audit:claims
+
   # The proofs of laws/ (npm run laws): Bend checks them, and --verdict rechecks them with BendTT's
   # kernel, which Lean builds. Both toolchains are pinned and checked against the release digests.
   # Required by the CI job below. The proofs and the generated modules depend on laws/, the toolchain
@@ -277,7 +316,7 @@ jobs:
   # The one check branch rules require: it fails unless every job above succeeded.
   ci:
     name: CI
-    needs: [tests, sonar, e2e, laws, zizmor]
+    needs: [tests, sonar, e2e, bench, laws, zizmor]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
