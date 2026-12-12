@@ -14,6 +14,10 @@ describe('bulk update consumer workflows', () => {
   const timestamps = { createdAt: 'created', updatedAt: 'updated' } as const
   const details = new Schema({ parent: Schema.Types.ObjectId, group: Schema.Types.ObjectId, status: String }, { timestamps })
   details.plugin(patchHistoryPlugin, options)
+  const afterDetailSelection = vi.fn(async () => {})
+  details.pre('updateMany', async () => {
+    await afterDetailSelection()
+  })
   const Detail = model('BulkDetail', details)
   const leg = new Schema({ carrier: Number, vessel: String, voyage: String, mapped: Boolean }, { _id: false })
   const schema = new Schema({ pool: Number, week: Number, aggregated: Boolean, legs: [leg] }, { timestamps, discriminatorKey: 'kind' })
@@ -57,6 +61,51 @@ describe('bulk update consumer workflows', () => {
     expect(remaining[500]).toBe(0)
     expect(await HistoryModel.countDocuments()).toBe(501)
   })
+
+  it.each([false, true])(
+    'records each status transition once across overlapping transactions with serialization = %s',
+    async (serialized) => {
+      const parent = new Types.ObjectId()
+      const ids = Array.from({ length: 18 }, () => new Types.ObjectId())
+      await Detail.collection.insertMany(ids.map((_id) => ({ _id, parent, status: 'open' })))
+      if (!serialized) {
+        // Force both initial transactions to see open statuses. A retry must read fresh values.
+        let release!: () => void
+        const gate = new Promise<void>((resolve) => {
+          release = resolve
+        })
+        afterDetailSelection.mockImplementationOnce(() => gate).mockImplementationOnce(async () => release())
+      }
+      await Promise.all(
+        [0, 6].map((start) =>
+          withPatchTransaction(
+            connection,
+            async (session) => {
+              const filter = { parent, _id: { $in: ids.slice(start, start + 12).map(String) } }
+              const result = await Detail.updateMany(filter, { $set: { status: 'ignore' } }, { session })
+              expect(result.matchedCount).toBe(12)
+            },
+            serialized ? { serializeBy: String(parent) } : {},
+          ),
+        ),
+      )
+      if (serialized) expect(afterDetailSelection).toHaveBeenCalledTimes(2)
+      else expect(afterDetailSelection.mock.calls.length).toBeGreaterThan(2)
+      expect(await Detail.countDocuments({ parent, status: 'ignore' })).toBe(ids.length)
+      const expected = ids.map(String).sort()
+      expect(notify.mock.calls.map(([event]) => String(event.doc._id)).sort()).toEqual(expected)
+      const history = await HistoryModel.find().lean()
+      expect(history.map((row) => String(row.collectionId)).sort()).toEqual(expected)
+      for (const row of history) {
+        expect(row.version).toBe(0)
+        expect(row.patch).toEqual([
+          { op: 'test', path: '/status', value: 'open' },
+          { op: 'replace', path: '/status', value: 'ignore' },
+        ])
+      }
+    },
+    30000,
+  )
 
   it('keeps scoped string IDs, no-ops and per-row versions aligned across a 500-row boundary', async () => {
     const parent = new Types.ObjectId()

@@ -219,6 +219,20 @@ On a partial failure, the plugin checks up to 1,000 candidate IDs per read outsi
 
 ## History for successful `updateMany` calls
 
+When MongoDB reports `modifiedCount: 0` for `updateMany`, the plugin skips update events and history even if its earlier snapshot predicted changes. A positive count cannot identify which documents changed. If two overlapping batches set the same status, reading back the final status cannot tell which writer set it first. Automatic timestamps can also make every matched document count as modified, even when the status stayed the same.
+
+For accurate replay, run each competing batch in its own [transaction](#transactions). When batches overlap within a parent, an optional shared `serializeBy` key reduces retries within the same process. Choose a key shared by the competing batches, since their lists of IDs can differ.
+
+```ts
+await withPatchTransaction(
+  mongoose.connection,
+  async (session) => {
+    await Detail.updateMany({ parent, _id: { $in: ids } }, { $set: { status: 'ignore' } }, { session })
+  },
+  { serializeBy: `details:${parent}` },
+)
+```
+
 The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database.
 
 History inserts are unordered. If MongoDB accepts only part of a batch, the plugin calls `onError` for each rejected row and does not retry the batch. An error without row details is reported once for the batch. Valid rows can succeed even when another row fails validation.
@@ -236,7 +250,7 @@ db.history.createIndex(
 )
 ```
 
-Deploy the index and upgrade all writers before relying on uniqueness. On a collision the plugin looks up the winning version and retries the affected row without repeating events or metadata callbacks. After a collision, single-row retries for the same collection and document run one at a time within the plugin instance. Other processes and bulk writes can still compete for the same version. The first retry is immediate once the writer reaches the front of the queue. Further version collisions trigger randomized waits of 1–32 ms before rereading the version. A single insert has a limit of 16 attempts. Persistent conflicts reach `onError`. Concurrent writes can still observe the same original document, so distinct versions alone cannot guarantee replay in database commit order. For replay under contention, wrap each competing write in its own `withPatchTransaction` call and pass its session to the write. MongoDB can then retry conflicting transactions from a fresh snapshot. Keep the callback safe to repeat.
+Deploy the index and upgrade all writers before relying on uniqueness. On a collision the plugin looks up the winning version and retries the affected row without repeating events or metadata callbacks. Within one plugin instance, single and bulk retries that share a collection and document ID wait for each other. Bulk retries keep the conflicting rows together and skip successful rows. First attempts and other processes can still compete for the same version. The first retry is immediate once the writer reaches the front of the queue. Further version collisions trigger randomized waits of 1–32 ms before rereading the version. Each row has a limit of 16 attempts. Persistent conflicts reach `onError`. Concurrent writes can still observe the same original document, so distinct versions alone cannot guarantee replay in database commit order. For replay under contention, wrap each competing write in its own `withPatchTransaction` call and pass its session to the write. MongoDB can then retry conflicting transactions from a fresh snapshot. Keep the callback safe to repeat.
 
 ## Transactions
 

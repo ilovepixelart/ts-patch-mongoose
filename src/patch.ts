@@ -1,7 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import em from './em'
 import { chunk, cloneDeep, cloneSnapshot, isEmpty, isFunction } from './helpers'
-import { inOrder, type Queues } from './in-order'
 import { compare as jsonPatchCompare } from './json-patch'
 import { insertSnapshot } from './lean-inserts'
 import { HistoryModel, versionIndex } from './model'
@@ -152,20 +151,34 @@ function versionConflict(code?: number, message?: string) {
   return code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
 }
 
-// Only losers of a version race wait. Give each local retry a fresh read and
-// insert before the next one starts. Other processes still race on the index.
-const retryQueues: Queues = new Map()
-// The local queue cannot coordinate other processes. Keep the first retry
-// immediate and stagger subsequent reads so they see the latest winning version.
-const retryVersion = async (row: UpdateRow, attempt: number): Promise<number> => {
-  if (attempt > 1) await delay(1 + Math.floor(Math.random() * Math.min(2 ** (attempt - 1), 32)))
-  return nextVersion(row.collectionName, row.collectionId)
+// Reserve every conflicting ID synchronously before waiting. Even batches
+// listing the same IDs in opposite orders can only wait on earlier writers.
+const retryTails = new Map<string, Promise<void>>()
+const queueRetry = async (rows: UpdateRow[], work: () => Promise<void>) => {
+  const keys = rows.map(({ collectionName, collectionId }) => JSON.stringify([collectionName, collectionId]))
+  const previous = new Set(keys.map((key) => retryTails.get(key)))
+  let release!: () => void
+  const done = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  for (const key of keys) retryTails.set(key, done)
+  try {
+    await Promise.all(previous)
+    await work()
+  } finally {
+    for (const key of keys) if (retryTails.get(key) === done) retryTails.delete(key)
+    release()
+  }
 }
+
+// Other processes still race on the index. Stagger repeated collisions.
+const backoff = (attempt: number) => delay(1 + Math.floor(Math.random() * Math.min(2 ** (attempt - 1), 32)))
 
 // Re-read the winning version without repeating metadata callbacks or events.
 // Never retry an unknown write outcome or an unrelated unique constraint.
 const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, attempt = 0): Promise<void> => {
-  if (attempt) row.version = await retryVersion(row, attempt)
+  if (attempt > 1) await backoff(attempt)
+  if (attempt) row.version = await nextVersion(row.collectionName, row.collectionId)
   try {
     const options = historyOptions()
     if (options.session) await HistoryModel.create([row], options)
@@ -176,7 +189,7 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, att
       reportWriteFailure(error, onError)
       return
     }
-    if (!attempt) return inOrder(retryQueues, JSON.stringify([row.collectionName, row.collectionId]), () => insertUpdate(row, onError, 1))
+    if (!attempt) return queueRetry([row], () => insertUpdate(row, onError, 1))
     return insertUpdate(row, onError, attempt + 1)
   }
 }
@@ -268,7 +281,10 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
   })
   for (const error of result.mongoose?.validationErrors ?? []) reportWriteFailure(error, onError)
   // Recompute versions for just the losing rows in one round trip.
-  if (conflicts.length) await insertUpdates(collectionName, conflicts, onError, attempt + 1)
+  if (!conflicts.length) return
+  if (attempt === 1) return queueRetry(conflicts, () => insertUpdates(collectionName, conflicts, onError, 2))
+  await backoff(attempt)
+  await insertUpdates(collectionName, conflicts, onError, attempt + 1)
 }
 
 export const updatePatches = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, updates: NonNullable<PatchContext<T>['pendingUpdates']>): Promise<void> => {
