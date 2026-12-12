@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { applyUpdate } from '../assign-update'
 import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
 import { createPatch, updatePatches } from '../patch'
@@ -105,6 +106,42 @@ const matchedUpdate = (op: string, options: QueryOptions, result: unknown): bool
   return true
 }
 
+type Updates<T> = NonNullable<HookContext<T>['_context']['pendingUpdates']>
+
+// Mongoose 6's driver delegates the legacy collection.update() to updateMany().
+const isSingle = (op: string) => op !== 'updateMany' && op !== 'update'
+
+const returnedId = (op: string, options: QueryOptions, result: unknown): unknown => {
+  if (!op.startsWith('find')) return
+  const doc = options.includeResultMetadata || options.rawResult ? (result as { value: unknown }).value : result
+  return (doc as { _id?: unknown })._id
+}
+
+// A write count does not identify which row won. Check the predicted changes
+// against the primary by ID, without re-running a predicate the update may change.
+const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Promise<Updates<T>> => {
+  const model = query.model as Model<T>
+  const matches: Updates<T> = []
+  for (const batch of chunk(updates, 500)) {
+    const ids = batch.map(({ original }) => original._id)
+    const docs = await model
+      .find({ _id: { $in: ids } } as never)
+      .read('primary')
+      .session(query.getOptions().session ?? null)
+      .exec()
+    const byId = new Map(docs.map((doc) => [String(doc._id), doc.toObject(toObjectOptions)]))
+    for (const pair of batch) {
+      const stored = byId.get(String(pair.original._id))
+      if (!stored) continue
+      const keys = new Set([...Object.keys(pair.original), ...Object.keys(pair.updated)])
+      const changed = [...keys].filter((key) => !isDeepStrictEqual(Reflect.get(pair.original, key), Reflect.get(pair.updated, key)))
+      if (changed.length && changed.every((key) => isDeepStrictEqual(Reflect.get(stored, key), Reflect.get(pair.updated, key)))) matches.push(pair)
+      if (matches.length > 1) return []
+    }
+  }
+  return matches
+}
+
 // MongoDB evaluates positional predicates after casting. Read back by the original IDs,
 // since the write can change its own filter. Only copy fields targeted by this update.
 const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
@@ -113,6 +150,8 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
   for (const fields of Object.values(query.getUpdate() as Record<string, object>)) {
     for (const path of Object.keys(fields)) roots.add(path.split('.', 1)[0] as string)
   }
+  const single = isSingle(query.op)
+  const candidates: Updates<T> = []
   for (const batch of chunk(originals, 500)) {
     const ids = batch.map((doc) => doc._id)
     const current = await model
@@ -131,10 +170,13 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
         if (Object.hasOwn(stored, root)) Object.defineProperty(updated, root, { value: Reflect.get(stored, root), enumerable: true, configurable: true, writable: true })
         else Reflect.deleteProperty(updated, root)
       }
-      updates.push({ original, updated })
+      if (!single) updates.push({ original, updated })
+      else if (!isDeepStrictEqual(original, updated)) candidates.push({ original, updated })
+      if (candidates.length > 1) return
     }
-    await updatePatches(opts, query._context, updates)
+    if (!single) await updatePatches(opts, query._context, updates)
   }
+  if (single) await updatePatches(opts, query._context, candidates)
 }
 
 export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
@@ -182,12 +224,21 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const { pendingUpdates, filteredOriginals } = this._context
     delete this._context.filteredOriginals
-    if (filteredOriginals && matchedUpdate(this.op, options, result) && (this.op.startsWith('find') || (result as { modifiedCount?: number }).modifiedCount !== 0)) {
-      await recordFiltered<T>(this, opts, filteredOriginals)
-    }
     delete this._context.pendingUpdates
-    if (pendingUpdates && matchedUpdate(this.op, options, result)) {
-      await updatePatches(opts, this._context, pendingUpdates)
+    if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
+      const single = isSingle(this.op)
+      const id = returnedId(this.op, options, result)
+      const modified = this.op.startsWith('find') || (result as { modifiedCount?: number }).modifiedCount !== 0
+      if (filteredOriginals && modified) {
+        const targets = id === undefined ? filteredOriginals : filteredOriginals.filter((doc) => String(doc._id) === String(id))
+        await recordFiltered<T>(this, opts, targets)
+      }
+      if (pendingUpdates) {
+        let targets = pendingUpdates
+        if (id !== undefined) targets = pendingUpdates.filter(({ original }) => String(original._id) === String(id))
+        else if (single && pendingUpdates.length > 1) targets = modified ? await verifySingle<T>(this, pendingUpdates) : []
+        await updatePatches(opts, this._context, targets)
+      }
     }
 
     if (!this._context.isNew) return

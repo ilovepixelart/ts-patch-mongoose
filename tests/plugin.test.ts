@@ -316,7 +316,7 @@ describe('plugin', () => {
     })
   })
 
-  it('should updated deprecated with multi flag', async () => {
+  it('records both modified documents for a multi update', async () => {
     const john = await UserModel.create({ name: 'John', role: 'user' })
     expect(john.name).toBe('John')
     const alice = await UserModel.create({ name: 'Alice', role: 'user' })
@@ -326,9 +326,10 @@ describe('plugin', () => {
       // @ts-expect-error not available in Mongoose 6 and below
       await UserModel.update({ role: 'user' }, { $set: { name: 'Bob' } }, { multi: true }).exec()
     } else {
-      await UserModel.findOneAndUpdate({ role: 'user' }, { $set: { name: 'Bob' } }).exec()
+      await UserModel.updateMany({ role: 'user' }, { $set: { name: 'Bob' } }).exec()
     }
 
+    expect(await UserModel.countDocuments({ name: 'Bob' })).toBe(2)
     const history = await HistoryModel.find({})
     expect(history).toHaveLength(4)
 

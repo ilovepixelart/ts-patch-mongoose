@@ -56,10 +56,10 @@ const rows = () =>
     .sort({ _id: 1 })
     .lean()
 const get = (sku) => Item.findOne({ sku }).orFail()
-test('broad updateOne records both ids for one change', async () => {
+test('broad updateOne records only the changed id', async () => {
   assert.equal((await Item.updateOne({}, { $inc: { n: 1 } })).modifiedCount, 1)
   assert.equal(await Item.countDocuments({ n: 1 }), 1)
-  const ids = (await Item.find()).map((x) => String(x._id)).sort()
+  const ids = (await Item.find({ n: 1 })).map((x) => String(x._id)).sort()
   assert.deepEqual((await rows()).map((x) => String(x.collectionId)).sort(), ids)
   assert.deepEqual(events.map((x) => String(x.doc._id)).sort(), ids)
 })

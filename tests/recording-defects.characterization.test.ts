@@ -101,18 +101,19 @@ describe('characterization: recording defects', () => {
     predeleted.length = 0
   })
 
-  it('characterization: an updateOne matching three documents records an entry for each, though it changes one', async () => {
+  it('updateOne records only the one document changed among three matches', async () => {
     await seed()
     const result = await Item.updateOne({}, { $set: { count: 5 } })
     expect(result.modifiedCount).toBe(1)
-    expect((await recorded()).map((r) => r.op)).toEqual(['updateOne', 'updateOne', 'updateOne'])
+    const changed = await Item.findOne({ count: 5 }).orFail()
+    expect(await HistoryModel.find({ op: 'updateOne' }).lean()).toMatchObject([{ collectionId: changed._id }])
   })
 
-  it('characterization: a sorted findOneAndUpdate records every match, not the document it updates', async () => {
+  it('sorted findOneAndUpdate records only the returned target', async () => {
     await seed()
     const updated = await Item.findOneAndUpdate({}, { $set: { count: 5 } }, { sort: { sku: -1 }, new: true })
     expect(updated?.sku).toBe('c')
-    expect((await recorded()).length).toBe(3)
+    expect(await HistoryModel.find({ op: 'findOneAndUpdate' }).lean()).toMatchObject([{ collectionId: updated?._id }])
   })
 
   it('characterization: a conditional $pull records nothing', async () => {
