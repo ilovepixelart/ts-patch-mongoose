@@ -1,0 +1,57 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import mongoose from 'mongoose'
+import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
+import { HistoryModel } from '../src/model'
+import server from './mongo/server'
+
+describe('insertMany duplicate-key outcomes', () => {
+  const db = server('partial-inserts')
+  const event = vi.fn()
+  const schema = new mongoose.Schema({ sku: { type: String, required: true, unique: true } })
+  schema.plugin(patchHistoryPlugin, { eventCreated: 'inserted' })
+  const Item = mongoose.model('InsertOutcome', schema)
+  beforeAll(async () => {
+    await db.create()
+    patchEventEmitter.on('inserted', event)
+  })
+  afterAll(async () => {
+    patchEventEmitter.off('inserted', event)
+    await db.destroy()
+  })
+  beforeEach(async () => {
+    await Item.collection.deleteMany({})
+    await HistoryModel.deleteMany({})
+    await Item.collection.insertOne({ sku: 'duplicate' })
+  })
+  const input = () => ['first', 'duplicate', 'last'].map((sku) => ({ sku }))
+  const stored = async () => (await Item.collection.find({}).sort({ sku: 1 }).toArray()).map((row) => row.sku)
+  for (const ordered of [true, false]) {
+    it.each([true, false])(`characterizes rejected inserts (ordered=${ordered}, lean=%s)`, async (lean) => {
+      const expected = ordered ? ['first'] : ['first', 'last']
+      await expect(Item.insertMany(input(), { ordered, lean })).rejects.toMatchObject({ code: 11000, result: { insertedCount: expected.length }, insertedDocs: expected.map((sku) => expect.objectContaining({ sku })) })
+      expect(await stored()).toEqual(['duplicate', ...expected])
+      expect(event).not.toHaveBeenCalled()
+      expect(await HistoryModel.countDocuments()).toBe(0)
+    })
+    it(`does not publish reported successes when the transaction aborts (ordered=${ordered})`, async () => {
+      const session = await Item.startSession()
+      try {
+        session.startTransaction()
+        await expect(Item.insertMany(input(), { ordered, session })).rejects.toMatchObject({ code: 11000, result: { insertedCount: 1 }, insertedDocs: expect.arrayContaining([expect.objectContaining({ sku: 'first' })]) })
+        await session.abortTransaction()
+      } finally {
+        await session.endSession()
+      }
+      expect(await stored()).toEqual(['duplicate'])
+      expect(event).not.toHaveBeenCalled()
+      expect(await HistoryModel.countDocuments()).toBe(0)
+    })
+  }
+  it('records every accepted document after an unordered insert succeeds', async () => {
+    const accepted = await Item.insertMany([{ sku: 'first' }, { sku: 'last' }], { ordered: false })
+    const ids = accepted.map((doc) => String(doc._id)).sort()
+    expect(event.mock.calls.map(([payload]) => String(payload.doc._id)).sort()).toEqual(ids)
+    expect((await HistoryModel.find().lean()).map((row) => String(row.collectionId)).sort()).toEqual(ids)
+  })
+})

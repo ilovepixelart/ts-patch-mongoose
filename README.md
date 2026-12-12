@@ -193,6 +193,12 @@ Run `node bench/operator-cost.mjs` after building to measure one and 100 matchin
 
 For find-and-modify operations the plugin uses the returned ID to select the original snapshot. When a single write matches several candidates and returns no ID, the plugin checks the stored values against the candidate changes. This can require additional reads. If competing writers leave several plausible targets, the plugin skips recording the ambiguous change. Prefer a unique filter for reliable attribution.
 
+## Partial `insertMany` failures
+
+The plugin records creates when `insertMany` succeeds. If MongoDB rejects a batch with a duplicate key, the call can fail after earlier inserts succeeded. Outside a transaction, an ordered batch can keep the prefix before the duplicate. An unordered batch can also keep later rows. The rejected call emits no create events and writes no history for those rows.
+
+A bulk error can report inserted documents even when a transaction aborts. Check the committed data before reconciling a failed batch. If every successful insert must run the create hook independently, save documents individually. For all-or-nothing storage, abort the transaction on error and follow the transaction guidance below.
+
 ## History for successful `updateMany` calls
 
 The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database.
