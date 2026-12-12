@@ -3,30 +3,6 @@
   "entries": [
     {
       "oracle": "updated-doc",
-      "scenario": "*/save:existing/*",
-      "paths": ["$.__v"],
-      "reason": "A save's updated event carries the document captured before the write, without the version key the write sets"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/save:populated/*",
-      "paths": ["$.__v"],
-      "reason": "A save's updated event carries the document captured before the write, without the version key the write sets"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/save:unchanged/*",
-      "paths": ["$.__v"],
-      "reason": "A save's updated event carries the document captured before the write, without the version key the write sets"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/save:repeated/*",
-      "paths": ["$.__v"],
-      "reason": "A save's updated event carries the document captured before the write, without the version key the write sets"
-    },
-    {
-      "oracle": "updated-doc",
       "scenario": "*/upsert:updateOne-match/*",
       "paths": ["$.__v"],
       "reason": "An upsert that matched a document lists the version key in its updated event's doc as a key whose value is undefined"
@@ -54,12 +30,6 @@
       "scenario": "*/updateOne:rename-visible/*",
       "paths": ["$.sku"],
       "reason": "The updated event's doc keeps each field the update removed as a key whose value is undefined"
-    },
-    {
-      "oracle": "created-doc",
-      "scenario": "*/save:new/*",
-      "paths": ["$.__v"],
-      "reason": "A save's created event carries the document captured before the write, without the version key the write sets"
     },
     {
       "oracle": "created-doc",
@@ -313,8 +283,8 @@
       "oracle": "updated-doc",
       "scenario": "omit/save:subdocument-array/none",
       "mongoose": 6,
-      "paths": ["$.__v", "$.items[0].qty"],
-      "reason": "The second save changes only an omitted quantity. The first event correctly contains the earlier quantity but lacks the generated version."
+      "paths": ["$.items[0].qty"],
+      "reason": "The second save changes only an omitted quantity. The last published event contains the quantity at the first save."
     }
   ]
 }

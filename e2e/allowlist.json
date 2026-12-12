@@ -112,6 +112,65 @@
       "mongoose": 6,
       "paths": ["$.history[1]", "$.events[1]"],
       "reason": "With Map serialization fixed the second save changes only an omitted quantity. It produces no history or event."
+    },
+    {
+      "scenario": "*/save:existing/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/save:unchanged/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/save:populated/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/save:repeated/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/save:subdocument-array/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/save:new/*",
+      "paths": [
+        "$.getterCalls[*].arg.value.__v",
+        "$.events[*].payload.doc.value.__v",
+        "$.history[0].doc.__v"
+      ],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/create/*",
+      "paths": ["$.getterCalls[*].arg.value.__v"],
+      "reason": "Use the version assigned by Mongoose on successful save."
+    },
+    {
+      "scenario": "*/create:many/*",
+      "paths": ["$.getterCalls[*].arg.value.__v"],
+      "reason": "Use the version assigned by Mongoose on successful save."
     }
   ]
 }

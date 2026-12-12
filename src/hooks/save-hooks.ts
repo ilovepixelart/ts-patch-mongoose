@@ -33,6 +33,14 @@ export const saveHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>
     pending.delete(this)
 
     const { context, current, original } = saved
+    // The write assigns the version after pre-save. Keep the rest of the snapshot
+    // intact because preceding post-save middleware can edit the in-memory document.
+    const key = schema.get('versionKey')
+    if (typeof key === 'string') {
+      const options = schema.get('toObject')
+      const version: unknown = options?.transform || options?.versionKey === false ? Reflect.get(this.toObject(toObjectOptions), key) : this.get(key)
+      if (version !== undefined) Reflect.set(current, key, version)
+    }
     if (original === undefined) {
       await createPatch(opts, context)
     } else if (original) {
