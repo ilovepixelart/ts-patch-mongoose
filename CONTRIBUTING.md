@@ -87,6 +87,26 @@ locally, not in CI: a full run of either suite takes hours.
   grouped by hook), or, when no input can tell it apart from the original, a
   `// Stryker disable next-line <mutator>: <reason>` comment.
 
+## Bench
+
+```bash
+npm run bench          # build, measure, print the table, fail on a command count above the baseline
+npm run bench:write    # regenerate bench/baseline.json from this run
+npm run test:bench:tools
+```
+
+`bench/bench.mjs` runs each operation against a model without the plugin and models with it, on a replica set, importing the plugin from `dist/`. The operations are in `bench/operations.mjs`: every method the hooks register (`updateMethods` in `src/hooks/update-hooks.ts`, `deleteMethods` in `src/hooks/delete-hooks.ts`), save, insertMany, a document's deleteOne, upserts and an update with `ignoreHook`. A method the installed mongoose no longer has is skipped with a printed note; `bench/operations.test.mjs` fails when a hooked method has no operation and is not listed with a reason in `NOT_BENCHED`. The profiles are in `bench/profiles.mjs`: `default` (history and events), `history-only`, `events-only`, `omit`, `getters`, `ignore` (per-call ignore options) and `transaction` (one committed transaction, its session passed to every call). The default profile runs every operation at sizes 1, 100 and 1000, the other profiles at size 100 and print the change in commands against `default`. The default profile then runs `save update`, `updateOne`, `updateMany` and `deleteMany` at 100 documents of 0.2, 2, 20 and 200 KiB.
+
+For each cell it prints the MongoDB commands sent (driver command monitoring, counted by name, on the bench database only), the extra commands per document the plugin sends, the median wall time ratio and, for `updateMany` and `deleteMany`, the peak heap growth.
+
+Only the command counts are gated: they do not depend on the machine. A run fails when the repetitions of a cell differ, when the counts of a payload size differ from another's (not checked where one request carries more than 16 MiB, which the server splits into more commands), or when `bench/compare.mjs` finds a count above `bench/baseline.json` (cells are keyed `profile/operation/size`), a command the baseline does not list, or a cell on one side only. A count below the baseline passes; commit the lower one with `npm run bench:write` so it cannot rise again. Time and memory vary between machines and runs, so they are reported and never gated. A change that adds commands on purpose regenerates the baseline in the same pull request. The comparison and the operation coverage have their own tests (`npm run test:bench:tools`), and CI runs both in the `bench` job.
+
+### Audit correctness costs
+
+Build the working tree with `npm run build`, then run `npm run --silent bench:audit -- --contention > audit-results.json`. To measure a release, pass `--build /path/to/package/dist/index.cjs` to the same command. Extract the package under this project so both builds resolve the same Mongoose installation. Use `--rounds 30` to change the measured sample count. Run builds sequentially in alternating order on an idle machine.
+
+The benchmark reports command counts, wall times per operation, and history rows alongside stored changes. The version, transaction and bulk probes measure candidate designs independently. The contention probe also counts duplicate versions. Setup and verification run outside the timer. Timings are informational.
+
 ## Laws
 
 ```bash

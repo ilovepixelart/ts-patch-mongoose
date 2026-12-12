@@ -1,0 +1,196 @@
+const assert = require('node:assert/strict')
+const { before, after, beforeEach, test } = require('node:test')
+const mongoose = require('mongoose')
+const { MongoMemoryReplSet } = require('mongodb-memory-server')
+const { patchHistoryPlugin, patchEventEmitter } = require(process.env.AUDIT_PACKAGE || '../dist/index.cjs')
+
+let repl, Item, Twin, History, children
+let race, rejectMetadata
+const events = [],
+  errors = []
+const listener = (payload) => events.push(payload)
+before(async () => {
+  repl = await MongoMemoryReplSet.create({ binary: { version: '8.2.6' }, replSet: { count: 1 } })
+  await mongoose.connect(repl.getUri())
+  children = mongoose.connection.collection('children')
+  const schema = new mongoose.Schema({ sku: { type: String, unique: true }, n: Number, internal: String, lines: [{ k: String, v: Number }] })
+  schema.plugin(patchHistoryPlugin, {
+    eventUpdated: 'changed',
+    omit: ['internal'],
+    preDelete: async (docs) => {
+      await children.deleteMany({ parent: { $in: docs.map((d) => d._id) } })
+    },
+    getMetadata: () => {
+      if (rejectMetadata) throw Error('metadata unavailable')
+      return { source: 'test' }
+    },
+    onError: (error) => errors.push(error),
+  })
+  schema.pre('updateOne', async function () {
+    if (race) await this.model.collection.updateOne({ sku: 'A' }, { $set: { n: 5 } })
+  })
+  schema.pre('updateMany', async function () {
+    if (race) await this.model.collection.updateOne({ sku: 'A' }, { $set: { sku: 'C' } })
+  })
+  Item = mongoose.model('ClaimItem', schema)
+  Twin = mongoose.model('ClaimTwin', schema)
+  History = mongoose.model('History')
+  await Promise.all([Item.init(), Twin.init(), History.init()])
+  patchEventEmitter.on('changed', listener)
+})
+after(async () => {
+  patchEventEmitter.off('changed', listener)
+  await mongoose.disconnect()
+  if (repl) await repl.stop()
+})
+beforeEach(async () => {
+  race = false
+  rejectMetadata = false
+  await Promise.all([Item.collection.deleteMany({}), Twin.collection.deleteMany({}), History.deleteMany({}), children.deleteMany({})])
+  for (const sku of ['A', 'B']) await Item.create({ sku, n: 0, internal: 'sample', lines: [{ k: 'x', v: 0 }] })
+  events.length = 0
+  errors.length = 0
+})
+const rows = () =>
+  History.find({ op: { $ne: 'create' } })
+    .sort({ _id: 1 })
+    .lean()
+const get = (sku) => Item.findOne({ sku }).orFail()
+test('broad updateOne records both ids for one change', async () => {
+  assert.equal((await Item.updateOne({}, { $inc: { n: 1 } })).modifiedCount, 1)
+  assert.equal(await Item.countDocuments({ n: 1 }), 1)
+  const ids = (await Item.find()).map((x) => String(x._id)).sort()
+  assert.deepEqual((await rows()).map((x) => String(x.collectionId)).sort(), ids)
+  assert.deepEqual(events.map((x) => String(x.doc._id)).sort(), ids)
+})
+test('sorted delete removes B but preDelete removes the child of A', async () => {
+  const a = await get('A'),
+    b = await get('B')
+  await children.insertMany([{ parent: a._id }, { parent: b._id }])
+  assert.equal((await Item.findOneAndDelete({}, { sort: { sku: -1 } })).sku, 'B')
+  assert.equal(await Item.countDocuments({ sku: 'A' }), 1)
+  assert.deepEqual(
+    (await children.find().toArray()).map((x) => String(x.parent)),
+    [String(b._id)],
+  )
+  assert.deepEqual(
+    (await rows()).map((x) => String(x.collectionId)),
+    [String(a._id)],
+  )
+})
+test('case-insensitive write is missing from history and events', async () => {
+  await Item.updateOne({ sku: 'a' }, { $inc: { n: 1 } }, { collation: { locale: 'en', strength: 2 } })
+  assert.equal((await get('A')).n, 1)
+  assert.deepEqual(await rows(), [])
+  assert.deepEqual(events, [])
+})
+test('stale predicate records a write that matched zero', async () => {
+  race = true
+  assert.equal((await Item.updateOne({ sku: 'A', n: 0 }, { $inc: { n: 1 } })).matchedCount, 0)
+  assert.equal((await get('A')).n, 5)
+  assert.equal((await rows()).length, 1)
+  assert.deepEqual(
+    events.map((e) => e.doc.n),
+    [1],
+  )
+})
+test('two overlapping history inserts allocate the same version', async (t) => {
+  const create = History.create.bind(History)
+  let arrivals = 0,
+    release
+  const ready = new Promise((resolve) => {
+    release = resolve
+  })
+  const timer = setTimeout(release, 5000)
+  t.mock.method(History, 'create', async (...args) => {
+    if (++arrivals === 2) release()
+    await ready
+    return create(...args)
+  })
+  try {
+    await Promise.all([1, 2].map((n) => Item.updateOne({ sku: 'A' }, { $inc: { n } })))
+  } finally {
+    clearTimeout(timer)
+  }
+  assert.equal((await get('A')).n, 3)
+  assert.deepEqual(
+    (await rows()).map((x) => x.version),
+    [1, 1],
+  )
+})
+test('collections with the same document id share update numbering', async () => {
+  const a = await get('A')
+  await Twin.create({ _id: a._id, sku: 'T', n: 0 })
+  await Item.updateOne({ _id: a._id }, { $inc: { n: 1 } })
+  await Twin.updateOne({ _id: a._id }, { $inc: { n: 1 } })
+  assert.deepEqual(
+    (await rows()).map((x) => [x.modelName, x.version]),
+    [
+      ['ClaimItem', 1],
+      ['ClaimTwin', 2],
+    ],
+  )
+})
+for (const als of [false, true])
+  test(`rollback leaves a delivered event, ALS=${als}`, async () => {
+    mongoose.set('transactionAsyncLocalStorage', als)
+    try {
+      await assert.rejects(
+        mongoose.connection.transaction(async (session) => {
+          await Item.updateOne({ sku: 'A' }, { $inc: { n: 1 } }, als ? {} : { session })
+          throw Error('requested rollback')
+        }),
+        /requested rollback/,
+      )
+      assert.equal((await get('A')).n, 0)
+      assert.deepEqual(
+        events.map((e) => e.doc.n),
+        [1],
+      )
+      assert.equal((await rows()).length, als ? 0 : 1)
+    } finally {
+      mongoose.set('transactionAsyncLocalStorage', false)
+    }
+  })
+test('omit filters history while the update event contains the omitted value', async () => {
+  await Item.updateOne({ sku: 'A' }, { $set: { n: 1, internal: 'changed' } })
+  const [row] = await rows()
+  assert.deepEqual(
+    row.patch.map((op) => op.path),
+    ['/n', '/n'],
+  )
+  assert.deepEqual(events[0].patch, row.patch)
+  assert.equal(events[0].oldDoc.internal, 'sample')
+  assert.equal(events[0].doc.internal, 'changed')
+})
+test('throwing metadata getter leaves the row without metadata or onError notification', async () => {
+  assert.equal((await History.findOne({ op: 'create' })).metadata.source, 'test')
+  rejectMetadata = true
+  await Item.updateOne({ sku: 'A' }, { $inc: { n: 1 } })
+  const changed = await rows()
+  assert.equal(changed.length, 1)
+  assert.equal(changed[0].metadata, undefined)
+  assert.deepEqual(errors, [])
+})
+for (const operation of ['bulkWrite', 'pipeline', 'arrayFilters'])
+  test(`${operation} changes storage without a history row or update event`, async () => {
+    if (operation === 'bulkWrite') await Item.bulkWrite([{ updateOne: { filter: { sku: 'A' }, update: { $inc: { n: 1 } } } }])
+    if (operation === 'pipeline') await Item.updateOne({ sku: 'A' }, [{ $set: { n: 1 } }], { updatePipeline: true })
+    if (operation === 'arrayFilters') await Item.updateOne({ sku: 'A' }, { $set: { 'lines.$[line].v': 1 } }, { arrayFilters: [{ 'line.k': 'x' }] })
+    const a = await get('A')
+    assert.equal(operation === 'arrayFilters' ? a.lines[0].v : a.n, 1)
+    assert.deepEqual(await rows(), [])
+    assert.deepEqual(events, [])
+  })
+for (const competingWriter of [false, true]) {
+  test(`duplicate-key updateMany preserves stored state without attributing changes (competing writer=${competingWriter})`, async () => {
+    race = competingWriter
+    const original = await get('A')
+    await assert.rejects(Item.updateMany({}, { $set: { sku: 'C' } }).exec(), { code: 11000 })
+    assert.equal(await Item.countDocuments({ sku: 'C' }), 1)
+    assert.equal(await Item.countDocuments(), 2)
+    if (competingWriter) assert.equal((await Item.findById(original._id)).sku, 'C')
+    assert.deepEqual(await rows(), [])
+    assert.deepEqual(events, [])
+  })
+}

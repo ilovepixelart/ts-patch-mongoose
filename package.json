@@ -79,7 +79,12 @@
     "type:check": "tsc --noEmit",
     "type:check:tests": "tsc --noEmit -p tests/tsconfig.json",
     "build": "pkgroll --clean-dist",
-    "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish"
+    "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish",
+    "bench": "npm run build && node --expose-gc bench/bench.mjs",
+    "bench:audit": "node bench/audit-cost.mjs",
+    "bench:write": "npm run build && node --expose-gc bench/bench.mjs --write",
+    "test:bench:tools": "node --test \"bench/**/*.test.mjs\"",
+    "test:audit:claims": "node --test bench/audit-claims.cjs"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
