@@ -2,36 +2,6 @@
   "description": "Scenarios where what the plugin recorded disagrees with what MongoDB stored, each a defect a later change fixes. Each entry has `oracle` (the check in e2e/store-oracle.mjs it excuses), `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version, or a version prefix such as \"6.13\"), `paths` (the violation paths it excuses; `*` matches one key or index, `**` any rest of the path) and `reason`. A violation passes only when every one of its paths is excused. An entry that matches no violation fails the run: remove it with the fix.",
   "entries": [
     {
-      "oracle": "updated-doc",
-      "scenario": "*/upsert:updateOne-match/*",
-      "paths": ["$.__v"],
-      "reason": "An upsert that matched a document lists the version key in its updated event's doc as a key whose value is undefined"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/upsert:setOnInsert-match/*",
-      "paths": ["$.__v"],
-      "reason": "An upsert that matched a document lists the version key in its updated event's doc as a key whose value is undefined"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:operators/*",
-      "paths": ["$.secret"],
-      "reason": "The updated event's doc keeps each field the update removed as a key whose value is undefined"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:rename/*",
-      "paths": ["$.secret"],
-      "reason": "The updated event's doc keeps each field the update removed as a key whose value is undefined"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:rename-visible/*",
-      "paths": ["$.sku"],
-      "reason": "The updated event's doc keeps each field the update removed as a key whose value is undefined"
-    },
-    {
       "oracle": "created-doc",
       "scenario": "*/insertMany:lean-undefined-field/*",
       "mongoose": "6.13",
@@ -191,69 +161,6 @@
       "scenario": "*/updateOne:repeated/committed",
       "paths": ["$patch test /n"],
       "reason": "In a transaction with an explicit session the plugin reads outside it (README, Transactions), so the second update's patch tests the value the transaction already replaced"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateOne/*",
-      "mongoose": 6,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateMany/*",
-      "mongoose": 6,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/findOneAndUpdate/*",
-      "mongoose": 6,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateOne/*",
-      "mongoose": 7,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateMany/*",
-      "mongoose": 7,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/findOneAndUpdate/*",
-      "mongoose": 7,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateOne/*",
-      "mongoose": 8,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/updateMany/*",
-      "mongoose": 8,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "timestamps/findOneAndUpdate/*",
-      "mongoose": 8,
-      "reason": "Before mongoose 9, timestamps add createdAt to an update as $setOnInsert, and the updated event's doc lists it as a key whose value is undefined",
-      "paths": ["$.createdAt"]
     },
     {
       "oracle": "updated-doc",

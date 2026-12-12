@@ -2,6 +2,105 @@
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
   "entries": [
     {
+      "scenario": "timestamps/updateOne/*",
+      "mongoose": 6,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/updateMany/*",
+      "mongoose": 6,
+      "paths": ["$.events[*].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/findOneAndUpdate/*",
+      "mongoose": 6,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/updateOne/*",
+      "mongoose": 7,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/updateMany/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/findOneAndUpdate/*",
+      "mongoose": 7,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/updateOne/*",
+      "mongoose": 8,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/updateMany/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "timestamps/findOneAndUpdate/*",
+      "mongoose": 8,
+      "paths": ["$.events[0].payload.doc.value.createdAt"],
+      "reason": "Keep createdAt absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "full/upsert:updateOne-match/*",
+      "paths": [
+        "$.events[0].payload.doc.value.__v",
+        "$.getterCalls[*].arg.value.__v"
+      ],
+      "reason": "Keep __v absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "full/upsert:setOnInsert-match/*",
+      "paths": [
+        "$.events[0].payload.doc.value.__v",
+        "$.getterCalls[*].arg.value.__v"
+      ],
+      "reason": "Keep __v absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "full/updateOne:operators/*",
+      "paths": [
+        "$.events[0].payload.doc.value.secret",
+        "$.getterCalls[*].arg.value.secret"
+      ],
+      "reason": "Keep secret absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "omit/updateOne:operators/*",
+      "paths": ["$.events[0].payload.doc.value.secret"],
+      "reason": "Keep secret absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "full/updateOne:rename/*",
+      "paths": [
+        "$.events[0].payload.doc.value.secret",
+        "$.getterCalls[*].arg.value.secret"
+      ],
+      "reason": "Keep secret absent when the update removed it or only sets it on insertion."
+    },
+    {
+      "scenario": "full/updateOne:rename-visible/*",
+      "paths": [
+        "$.events[0].payload.doc.value.sku",
+        "$.getterCalls[*].arg.value.sku"
+      ],
+      "reason": "Keep sku absent when the update removed it or only sets it on insertion."
+    },
+    {
       "scenario": "package/exports",
       "paths": ["$[3]"],
       "reason": "Expose withPatchTransaction as an additional named export."

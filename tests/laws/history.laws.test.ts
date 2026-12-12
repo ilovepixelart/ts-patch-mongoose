@@ -66,16 +66,15 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
     })
   }
 
-  // Characterization: the updated event's doc keeps each $unset field as a key whose value is undefined.
-  it('characterization: the updated event lists unset fields as undefined keys', async () => {
+  it('the updated event omits unset fields and retains unchanged keys', async () => {
     const { M } = models[0]
     await M.collection.deleteMany({})
     seen.length = 0
     await M.create({ _id: oid(1), f0: 0, f1: 1 })
     await M.updateOne({ _id: oid(1) }, { $unset: { f1: 1 } })
     const updated = seen.find((e) => e.kind === 'EUpdated')
-    expect(Object.hasOwn(updated?.payload.doc ?? {}, 'f1')).toBe(true)
-    expect(updated?.payload.doc?.f1).toBeUndefined()
+    expect(updated?.payload.doc).toMatchObject({ f0: 0 })
+    expect(updated?.payload.doc).not.toHaveProperty('f1')
   })
 
   it('a replaceOne that drops a field records its removal', async () => {

@@ -32,7 +32,8 @@ export const assignUpdate = <T>(document: HydratedDocument<T>, update: UpdateQue
 
   const doc = document.set(updated).toObject(toObjectOptions) as HydratedDocument<T> & { createdAt?: Date }
   for (const [field, value] of changedByCommand) {
-    ;(doc as unknown as Record<string, unknown>)[field] = value
+    if (value === undefined) Reflect.deleteProperty(doc, field)
+    else Reflect.set(doc, field, value)
   }
   if (update.createdAt) doc.createdAt = update.createdAt
   return doc

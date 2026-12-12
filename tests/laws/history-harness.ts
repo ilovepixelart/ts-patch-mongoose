@@ -52,8 +52,7 @@ const empty = model.empty as () => ModelState
 
 export const oid = (id: number) => new mongoose.Types.ObjectId(id.toString(16).padStart(24, '0'))
 export const idOf = (value: unknown) => Number.parseInt((value as mongoose.Types.ObjectId).toHexString(), 16)
-// A field set to undefined is a field the document does not have (the updated event's doc keeps
-// $unset fields as undefined; pinned in history.laws.test.ts).
+// The model tracks field values. The live event regression also checks own keys.
 export const fieldsOf = (doc: Record<string, unknown> | null | undefined): Doc => Object.fromEntries(Object.entries(doc ?? {}).filter(([k, v]) => FIELDS.includes(k) && v !== undefined)) as Doc
 const docKey = (doc: Doc) => JSON.stringify(Object.entries(doc).sort())
 const toEntries = (doc: Doc) => toList(Object.entries(doc).map(([k, v]) => ({ $: 'E', k: FIELDS.indexOf(k), v })))
