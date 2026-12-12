@@ -179,9 +179,13 @@ The plugin reads matching documents on the primary before deletion. It uses the 
 
 Concurrent writes can change the target after the hook runs. The plugin skips history and events for a missing result or a mismatched deletion count. If a different ID comes back, it uses the returned document when unprojected and skips a projected replacement. An excluded ID or an unchanged count can hide a substitution. These checks cannot undo work already performed by the hook. For atomic cascades, use a transaction and pass the same session to the parent delete and all writes inside the hook.
 
+## Field visibility in updates
+
+If `omit` removes every field from either snapshot, the plugin skips update history and the updated event. Keep `_id` visible to track transitions to or from an otherwise empty document.
+
 ## Updates evaluated by MongoDB
 
-For positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
+For Mixed, Map and unknown paths, positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
 
 Run `node bench/operator-cost.mjs` after building to measure one and 100 matching documents and verify the resulting events and history counts.
 
@@ -212,7 +216,15 @@ Deploy the index and upgrade all writers before relying on uniqueness. On a coll
 
 ## Transactions
 
-The plugin reads documents and writes patch history outside the caller's transaction, so an aborted transaction keeps the history entries of the changes it attempted, and a document created earlier in the same transaction is not seen by the plugin. With `transactionAsyncLocalStorage` (mongoose 7.8 and later 7.x, and 8.4 and later), mongoose applies the transaction's session to the plugin's history operations, so their entries follow the transaction.
+A session supplied on the write is used for delete snapshots and update readbacks. Ordinary simulated updates can still read outside that session. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
+
+Events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
+
+## Event payloads and bulk writes
+
+The `omit` option filters history and patch operations. Updated events still include the full visible `oldDoc` and `doc`, including omitted fields. Select the fields intended for the recipient before forwarding an event. Create and delete event documents use the omission list.
+
+`Model.bulkWrite()` bypasses the plugin’s individual write hooks. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
 
 ## Subscribe
 

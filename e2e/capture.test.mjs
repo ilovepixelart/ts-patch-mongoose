@@ -11,6 +11,12 @@ describe('plain scrubs what differs between runs', () => {
     assert.deepEqual(plain({ date: new Date(now), string: new Date(now).toISOString(), ms: now }), { date: '<Date>', string: '<DateString>', ms: '<Now>' })
   })
 
+  it('recognizes serialized timestamps without rewriting other objects', () => {
+    assert.equal(plain({ $timestamp: '7718382884649697334' }), '<Timestamp>')
+    assert.deepEqual(plain({ $timestamp: 'bad' }), { $timestamp: 'bad' })
+    assert.deepEqual(plain({ $timestamp: '1', n: 1 }), { $timestamp: '1', n: 1 })
+  })
+
   it('aliases runtime ObjectIds in order of first appearance and keeps the same alias for the same id', () => {
     const first = '6716b2a0f1e2d3c4b5a69788'
     const second = '6716b2a0f1e2d3c4b5a69799'

@@ -133,7 +133,9 @@ describe('consumer workflows', () => {
     const stored = await Parent.findOne().lean().orFail()
     expect(stored).toMatchObject({ __t: 'LiveWorkflow' })
     expect(Reflect.get(stored, 'published')).toBe(isMongooseLessThan8 ? undefined : true)
-    expect(jobs).toMatchObject([{ name: 'updated', payload: { oldDoc: { __t: 'DraftWorkflow' }, doc: { __t: 'LiveWorkflow', published: true } } }])
+    expect(jobs).toMatchObject([{ name: 'updated', payload: { oldDoc: { __t: 'DraftWorkflow' }, doc: { __t: 'LiveWorkflow' } } }])
+    if (isMongooseLessThan8) expect(jobs[0]).not.toHaveProperty('payload.doc.published')
+    else expect(jobs[0]).toHaveProperty('payload.doc.published', true)
     expect(await HistoryModel.find().lean()).toMatchObject([{ modelName: 'WorkflowParent', op: 'findOneAndUpdate' }])
   })
 

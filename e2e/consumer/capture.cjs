@@ -41,6 +41,8 @@ const plain = (value) => {
   if (isNow(value)) return '<Now>'
   if (value === null || typeof value !== 'object') return value
   if (isObjectId(value)) return `ObjectId(${value.toHexString()})`
+  // JSON Patch serializes a BSON Timestamp as its decimal Extended JSON value.
+  if (Object.keys(value).length === 1 && typeof value.$timestamp === 'string' && /^\d+$/.test(value.$timestamp)) return '<Timestamp>'
   if (value._bsontype === 'Timestamp') return '<Timestamp>'
   if (value instanceof Date) return dateShape(value)
   if (value instanceof RegExp) return regExpShape(value)

@@ -145,17 +145,36 @@ const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Prom
   return matches
 }
 
-const needsReadback = (update: unknown): boolean => {
+// Unknown paths can be stripped during casting. Mixed values can share nested
+// references across toObject calls and Maps lose their entries in JSON.
+const dynamicPath = <T>(schema: Schema<T>, path: string) => {
+  const root = path.split('.', 1)[0] as string
+  const type = schema.path(root)?.instance
+  return type === 'Mixed' || type === 'Map' || schema.pathType(path) === 'adhocOrUndefined'
+}
+
+const serverEvaluated = (operator: string, value: unknown): boolean => {
+  if (!isObjectLike(value)) return false
+  if (operator === '$pull') return !numericAllowList(value)
+  return operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)
+}
+
+const operatorNeedsReadback = <T>(schema: Schema<T>, operator: string, fields: unknown): boolean => {
+  if (!operator.startsWith('$')) return dynamicPath(schema, operator)
+  if (!isObjectLike(fields)) return false
+  for (const [path, value] of Object.entries(fields)) {
+    if (dynamicPath(schema, path)) return true
+    if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
+    if (serverEvaluated(operator, value)) return true
+  }
+  return false
+}
+
+const needsReadback = <T>(schema: Schema<T>, update: unknown): boolean => {
   if (Array.isArray(update)) return true
   if (!isObjectLike(update)) return false
   for (const [operator, fields] of Object.entries(update)) {
-    if (!isObjectLike(fields)) continue
-    for (const [path, value] of Object.entries(fields)) {
-      if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
-      if (!isObjectLike(value)) continue
-      if (operator === '$pull' && !numericAllowList(value)) return true
-      if (operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)) return true
-    }
+    if (operatorNeedsReadback(schema, operator, fields)) return true
   }
   return false
 }
@@ -225,7 +244,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     }
 
     const read = model.find(filter).setOptions(readOptions)
-    if (options.arrayFilters?.length || needsReadback(this.getUpdate())) {
+    if (options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
       if (!options.arrayFilters?.length) this._context.eventSnapshot = (doc) => model.hydrate(doc).toObject(toObjectOptions) as HydratedDocument<T>
       // Hydration can invent different default subdocument IDs on each read.
       this._context.filteredOriginals = await read.read('primary').setOptions(sessionOptions(options)).lean<HydratedDocument<T>[]>().exec()
