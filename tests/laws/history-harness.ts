@@ -488,7 +488,7 @@ const ALWAYS_REACHED = [
   'DeleteVetoed vetoed',
   'Update after a delete and a new create',
 ]
-const mustReach = ({ cfg, omit, rejected }: Target) => [...new Set(ALWAYS_REACHED), ...(omit.id ? ['Update from a document with only omitted fields'] : []), ...(omit.keys.length > 0 ? ['Update changing only omitted fields'] : []), ...(cfg.history && !rejected && !omit.id ? ['Replay of an update patch'] : [])]
+const mustReach = ({ cfg, omit, rejected }: Target) => [...new Set(ALWAYS_REACHED), ...(omit.id ? ['Update from a document with only omitted fields'] : []), ...(omit.keys.length > 0 ? ['Update changing only omitted fields'] : []), ...(cfg.history && !rejected ? ['Replay of an update patch'] : [])]
 
 const noSwitch = (call: Call) => !('flags' in call) || (!call.flags.hook && !call.flags.event && !call.flags.history)
 
@@ -625,9 +625,9 @@ export const createHarness = () => {
             .sort()
           expect(realStore).toEqual(modelStore)
 
-          if (cfg.history && !rejected && calls.every(noSwitch) && !omit.id) {
+          if (cfg.history && !rejected && calls.every(noSwitch)) {
             if (recorded.some(({ kind, h }) => kind === 'KUpdate' && (h.patch ?? []).length > 0)) reached.add('Replay of an update patch')
-            for (const id of [1, 2, 3]) {
+            for (const id of [1, 2, 3, 4]) {
               const stored = realDocs.find((d) => idOf(d._id) === id)
               const replayed = replayReal(recorded, id)
               expect(replayed && docKey(replayed)).toEqual(stored && docKey(strip(fieldsOf(stored), omit)))

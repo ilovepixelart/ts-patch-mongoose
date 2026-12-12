@@ -167,7 +167,7 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Pr
 const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, current: HydratedDocument<T>, original: HydratedDocument<T>, batched: boolean): Promise<UpdateRow | undefined> => {
   const currentObject = getJsonOmit(opts, current)
   const originalObject = getJsonOmit(opts, original)
-  if (isEmpty(originalObject) || isEmpty(currentObject)) return
+  // An empty filtered object can still be the source or target of a patch.
 
   const patch = jsonPatchCompare(originalObject, currentObject, true)
   if (isEmpty(patch)) return

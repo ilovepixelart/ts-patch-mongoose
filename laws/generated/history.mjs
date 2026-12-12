@@ -468,9 +468,7 @@ function $is_nil(_d_0) {
 function $blank(_o_0, _old_0, _doc_0) {
   const _keys_0 = _o_0["keys"];
   const _id_0 = _o_0["id"];
-  const _x_0 = $$is_nil($$strip(_keys_0, _old_0));
-  const _x_1 = $$is_nil($$strip(_keys_0, _doc_0));
-  return $Bool_and(_id_0, (_x_0 || _x_1));
+  return $Bool_and(_id_0, $$Bool_and($$is_nil($$strip(_keys_0, _old_0)), $$is_nil($$strip(_keys_0, _doc_0))));
 }
 
 function $when_hist(_b_0, _hist_0, _h_0) {
