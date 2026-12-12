@@ -89,4 +89,107 @@ describe('events after commit', () => {
     expect(names()).toEqual(['attempt2'])
     expect(await Item.countDocuments({ name: 'attempt1' })).toBe(0)
   })
+  it('queues before opening a session and lets other keys, connections and unkeyed work proceed', async () => {
+    const transaction = vi.spyOn(mongoose.connection, 'transaction')
+    const options = Object.freeze({ serializeBy: 'books:1', readPreference: 'primary' as const })
+    const order: number[] = []
+    let release!: () => void
+    const hold = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const first = withPatchTransaction(
+      mongoose.connection,
+      async () => {
+        order.push(1)
+        entered()
+        await hold
+      },
+      options,
+    )
+    await started
+    const queued = [2, 3].map((n) =>
+      withPatchTransaction(
+        mongoose.connection,
+        async () => {
+          order.push(n)
+          return n
+        },
+        options,
+      ),
+    )
+    try {
+      expect(await withPatchTransaction(mongoose.connection, async () => 4, { serializeBy: 'books:2' })).toBe(4)
+      expect(await withPatchTransaction(mongoose.connection, async () => 5)).toBe(5)
+      const other = mongoose.connection.useDb('other_queue')
+      expect(await withPatchTransaction(other, async () => 6, options)).toBe(6)
+      expect(order).toEqual([1])
+      expect(transaction).toHaveBeenCalledTimes(3)
+      expect(transaction.mock.calls[0][1]).toEqual({ readPreference: 'primary' })
+    } finally {
+      release()
+      await first
+      await Promise.all(queued)
+    }
+    expect(await Promise.all(queued)).toEqual([2, 3])
+    expect(order).toEqual([1, 2, 3])
+  })
+  it('holds the key across retries and releases it after rollback and event delivery', async () => {
+    const options = { serializeBy: 'books:retry' }
+    const order: string[] = []
+    let attempts = 0
+    const failed = withPatchTransaction(
+      mongoose.connection,
+      async (session) => {
+        order.push('failed')
+        await new Item({ name: 'rolled-back' }).save({ session })
+        throw new Error('abort')
+      },
+      options,
+    )
+    const retried = withPatchTransaction(
+      mongoose.connection,
+      async (session) => {
+        order.push('retry')
+        await new Item({ name: `keyed${++attempts}` }).save({ session })
+        if (attempts === 1) {
+          const error = new mongoose.mongo.MongoServerError({ message: 'retry' })
+          error.addErrorLabel('TransientTransactionError')
+          throw error
+        }
+      },
+      options,
+    )
+    const last = withPatchTransaction(
+      mongoose.connection,
+      async () => {
+        order.push('last')
+        return names()
+      },
+      options,
+    )
+    await expect(failed).rejects.toThrow('abort')
+    await retried
+    expect(await last).toEqual(['keyed2'])
+    expect(order).toEqual(['failed', 'retry', 'retry', 'last'])
+    expect(await Item.countDocuments({ name: { $in: ['rolled-back', 'keyed1'] } })).toBe(0)
+  })
+  it('rejects invalid keys and nested keyed work before it can wait on itself', async () => {
+    const work = vi.fn(async () => 1)
+    for (const serializeBy of ['', '   ', 5 as never]) {
+      await expect(withPatchTransaction(mongoose.connection, work, { serializeBy })).rejects.toThrow('non-empty string')
+    }
+    const options = { serializeBy: 'books:1' }
+    await withPatchTransaction(
+      mongoose.connection,
+      async () => {
+        await expect(withPatchTransaction(mongoose.connection, work, options)).rejects.toThrow('nested')
+      },
+      options,
+    )
+    expect(work).not.toHaveBeenCalled()
+  })
 })

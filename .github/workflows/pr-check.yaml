@@ -234,6 +234,9 @@ jobs:
           node .tool-build/bench/concurrent-replay.mjs
           node .tool-build/bench/concurrent-replay.mjs --processes 4
 
+      - name: Compare native transactions and keyed history writers
+        run: node .tool-build/bench/concurrent-replay.mjs --transactions --processes 4
+
       - name: Check recorded outcomes against the built package
         run: npm run test:audit:claims
 
