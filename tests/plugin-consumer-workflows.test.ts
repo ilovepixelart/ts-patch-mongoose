@@ -205,6 +205,18 @@ describe('consumer workflows', () => {
     expect(await HistoryModel.find().lean()).toMatchObject([{ collectionId: updated._id, op: 'updateOne' }])
   })
 
+  it('does not guess when multiple filtered candidates change without a returned ID', async () => {
+    await Parent.collection.insertMany([1, 2].map((key) => ({ key, legs: [{ code: 'A', active: false }] })))
+    competingWrite = () => Parent.collection.updateOne({ key: 1 }, { $set: { 'legs.0.active': true } })
+    const result = await Parent.findOneAndUpdate({}, { $set: { 'legs.$[leg].active': true } }, { sort: { key: -1 }, arrayFilters: [{ 'leg.code': 'A' }] })
+      .select({ key: 1, _id: 0 })
+      .lean()
+    expect(result).toEqual({ key: 2 })
+    expect(await Parent.countDocuments({ 'legs.active': true })).toBe(2)
+    expect(jobs).toEqual([])
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
   it('keeps unrelated concurrent writes out of filtered history and handles a removed field', async () => {
     await Parent.collection.insertOne({ key: 1, label: 'old', week: 1, legs: [{ code: 'A', active: false }] })
     competingWrite = () => Parent.collection.updateOne({ key: 1 }, { $set: { label: 'other' } })

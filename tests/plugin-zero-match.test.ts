@@ -13,8 +13,10 @@ describe('zero-match update history', () => {
   const instance = server('zero-match')
   const schema = new Schema({ sku: { type: String, unique: true }, n: Number, matchedCount: Number })
   schema.plugin(patchHistoryPlugin, { eventUpdated: 'updated', eventCreated: 'created' })
+  let removeFirst = false
   let competingUpdate: { n: number } | undefined
   schema.pre(['updateOne', 'updateMany', 'replaceOne', 'findOneAndUpdate', 'findOneAndReplace'], async function () {
+    if (removeFirst) await this.model.collection.deleteOne({ sku: 'A' })
     if (competingUpdate) await this.model.collection.updateOne({ sku: 'A' }, { $set: competingUpdate })
   })
   const Item = model('OutcomeItem', schema)
@@ -23,6 +25,7 @@ describe('zero-match update history', () => {
   beforeAll(() => instance.create())
   afterAll(() => instance.destroy())
   beforeEach(async () => {
+    removeFirst = false
     competingUpdate = undefined
     await Item.collection.deleteMany({})
     await HistoryModel.deleteMany({})
@@ -57,6 +60,55 @@ describe('zero-match update history', () => {
     expect(result).toMatchObject({ value: lost ? null : expect.objectContaining({ sku: 'A' }) })
     expect(await changes()).toHaveLength(lost ? 0 : 1)
     expect(em.emit).toHaveBeenCalledTimes(lost ? 0 : 1)
+  })
+
+  it.each(['updateOne', 'replaceOne', 'findOneAndUpdate', 'findOneAndReplace'] as const)('follows the actual %s target after a competitor changes eligibility', async (method) => {
+    competingUpdate = { n: 5 }
+    const filter = { n: 0 }
+    const update = { sku: 'B', n: 1 }
+    const operations = {
+      updateOne: () => Item.updateOne(filter, update).exec(),
+      replaceOne: () => Item.replaceOne(filter, update).exec(),
+      findOneAndUpdate: () => Item.findOneAndUpdate(filter, update).exec(),
+      findOneAndReplace: () => Item.findOneAndReplace(filter, update).exec(),
+    }
+    await operations[method]()
+    const target = await Item.findOne({ sku: 'B', n: 1 }).orFail()
+    expect(await changes()).toMatchObject([{ collectionId: target._id, version: 1 }])
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith('updated', expect.objectContaining({ oldDoc: expect.objectContaining({ sku: 'B', n: 0 }), doc: expect.objectContaining({ sku: 'B', n: 1 }) }))
+  })
+
+  it.each([true, false])('resolves a sorted raw result with projected ID excluded=%s', async (exclude) => {
+    const options = isMongooseLessThan8 ? { rawResult: true } : { includeResultMetadata: true }
+    const result = await Item.findOneAndUpdate({}, { $inc: { n: 1 } }, { ...options, sort: { sku: -1 } }).select({ _id: exclude ? 0 : 1, sku: 1 })
+    expect(Boolean((result as unknown as { value: { _id?: unknown } }).value._id)).toBe(!exclude)
+    const target = await Item.findOne({ sku: 'B', n: 1 }).orFail()
+    expect(await changes()).toMatchObject([{ collectionId: target._id }])
+    expect(em.emit).toHaveBeenCalledOnce()
+  })
+
+  it('skips a broad no-op even when another candidate differs', async () => {
+    await Item.collection.updateOne({ sku: 'B' }, { $set: { n: 2 } })
+    const result = await Item.updateOne({ n: { $in: [0, 2] } }, { $set: { n: 0 } })
+    expect(result.modifiedCount).toBe(0)
+    expect(await changes()).toEqual([])
+    expect(em.emit).not.toHaveBeenCalled()
+  })
+
+  it('does not guess when a concurrent writer makes both rows look like the target', async () => {
+    competingUpdate = { n: 1 }
+    await Item.updateOne({ n: 0 }, { $set: { n: 1 } })
+    expect(await Item.countDocuments({ n: 1 })).toBe(2)
+    expect(await changes()).toEqual([])
+    expect(em.emit).not.toHaveBeenCalled()
+  })
+
+  it('ignores a candidate removed before the native update', async () => {
+    removeFirst = true
+    await Item.updateOne({}, { $inc: { n: 1 } })
+    const target = await Item.findOne({ sku: 'B', n: 1 }).orFail()
+    expect(await changes()).toMatchObject([{ collectionId: target._id }])
+    expect(em.emit).toHaveBeenCalledOnce()
   })
 
   it('records a returned document even if it has a matchedCount field of zero', async () => {
