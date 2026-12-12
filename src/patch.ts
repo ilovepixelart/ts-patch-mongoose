@@ -1,5 +1,5 @@
 import em from './em'
-import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
+import { chunk, cloneDeep, cloneSnapshot, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
 import { insertSnapshot } from './lean-inserts'
 import { HistoryModel, versionIndex } from './model'
@@ -96,8 +96,12 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
 
     for (const doc of batch) {
       const omitted = getObjectOmit(opts, doc, eventKey === 'eventCreated')
-      const visible = opts.eventOmit?.length && event && !context.ignoreEvent ? omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit) : omitted
-      emitEvent(context, event, { [key]: visible })
+      if (event && !context.ignoreEvent) {
+        let visible = omitted
+        if (opts.eventOmit?.length) visible = omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit)
+        else if (history && eventKey === 'eventDeleted' && !eventQueue()) visible = cloneSnapshot(omitted)
+        emitEvent(context, event, { [key]: visible })
+      }
 
       if (history) {
         const [user, reason, metadata] = await getData(opts, doc)

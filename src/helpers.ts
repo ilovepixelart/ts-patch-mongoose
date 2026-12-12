@@ -68,18 +68,18 @@ const cloneImmutable = <T>(value: T): T | undefined => {
   return undefined
 }
 
-const cloneCollection = <T extends object>(value: T, seen: WeakMap<object, unknown>): T => {
+const cloneCollection = <T extends object>(value: T, seen: WeakMap<object, unknown>, preserveBson: boolean): T => {
   if (value instanceof Map) {
     const map = new Map()
     seen.set(value, map)
-    for (const [k, v] of value) map.set(k, cloneDeep(v, seen))
+    for (const [k, v] of value) map.set(k, cloneDeep(v, seen, preserveBson))
     return map as T
   }
 
   if (value instanceof Set) {
     const set = new Set()
     seen.set(value, set)
-    for (const v of value) set.add(cloneDeep(v, seen))
+    for (const v of value) set.add(cloneDeep(v, seen, preserveBson))
     return set as T
   }
 
@@ -87,7 +87,7 @@ const cloneCollection = <T extends object>(value: T, seen: WeakMap<object, unkno
     const arr = new Array(value.length) as unknown[]
     seen.set(value, arr)
     for (let i = 0; i < value.length; i++) {
-      arr[i] = cloneDeep(value[i], seen)
+      arr[i] = cloneDeep(value[i], seen, preserveBson)
     }
     return arr as T
   }
@@ -95,12 +95,12 @@ const cloneCollection = <T extends object>(value: T, seen: WeakMap<object, unkno
   const result = typeof value.constructor === 'function' ? (Object.create(Object.getPrototypeOf(value) as object) as T) : ({} as T)
   seen.set(value, result)
   for (const key of Object.keys(value)) {
-    ;(result as Record<string, unknown>)[key] = cloneDeep((value as Record<string, unknown>)[key], seen)
+    ;(result as Record<string, unknown>)[key] = cloneDeep((value as Record<string, unknown>)[key], seen, preserveBson)
   }
   return result
 }
 
-export const cloneDeep = <T>(value: T, seen = new WeakMap<object, unknown>()): T => {
+export const cloneDeep = <T>(value: T, seen = new WeakMap<object, unknown>(), preserveBson = false): T => {
   if (value === null || typeof value !== 'object') return value
   if (seen.has(value)) return seen.get(value) as T
 
@@ -113,13 +113,16 @@ export const cloneDeep = <T>(value: T, seen = new WeakMap<object, unknown>()): T
     return new (value.constructor as new (hex: string) => T)((record.toHexString as () => string)())
   }
 
-  if (typeof record.toJSON === 'function') {
+  // BSON values like Decimal128 need their prototype and bytes in a stored snapshot.
+  if (typeof record.toJSON === 'function' && !(preserveBson && typeof record._bsontype === 'string')) {
     // NOSONAR — structuredClone cannot handle objects with non-cloneable methods (e.g. mongoose documents)
     return JSON.parse(JSON.stringify(value)) as T
   }
 
-  return cloneCollection(value, seen)
+  return cloneCollection(value, seen, preserveBson)
 }
+
+export const cloneSnapshot = <T>(value: T): T => cloneDeep(value, new WeakMap(), true)
 
 export const chunk = <T>(array: T[], size: number): T[][] => {
   const result: T[][] = []
