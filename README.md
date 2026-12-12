@@ -256,6 +256,12 @@ await withPatchTransaction(mongoose.connection, async (session) => {
 
 The event queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. A rejected history write inside the helper reaches `onError` and aborts the attempt, even if the callback catches the write error. The driver can retry a transient transaction failure. Metadata getter failures retain the usual best-effort behavior. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
 
+### Recover from a transaction error
+
+A connection loss during a write can cause the driver to repeat the whole callback. A lost commit acknowledgement can cause it to retry only the commit. The helper delivers buffered events once it receives a successful commit result. A history write can reach `onError` during an attempt that the driver subsequently retries successfully.
+
+If the helper rejects with `UnknownTransactionCommitResult`, the document and history may already be committed. The helper discards the unconfirmed events and releases the queue key. **Do not blindly repeat a non-idempotent operation** such as an increment. Use a unique operation ID recorded in the same transaction to reconcile the result and prevent duplicate writes. Use a transactional outbox when delivery must survive an uncertain commit.
+
 ### Limit contention on a frequently updated document
 
 If many callers update the same document, supply a shared `serializeBy` key in the third argument. Include the collection and document ID so unrelated documents can proceed independently.
