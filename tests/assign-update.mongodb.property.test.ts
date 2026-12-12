@@ -39,6 +39,7 @@ const updateArb = (doc: Doc): fc.Arbitrary<Update> => {
     fc.tuple(fc.constantFrom('n', 's', 'o.x'), fc.constantFrom('m', 't', 'o.w', 'r.q')).map(([from, to]) => one('$rename', from, to)),
     fc.tuple(fc.constantFrom('$push', '$addToSet'), fc.constantFrom('arr', 'fresh'), fc.oneof(member, fc.record({ $each: fc.array(member, { maxLength: 3 }) }))).map(([operator, path, value]) => one(operator, path, value)),
     member.map((value) => one('$pull', 'arr', value)),
+    fc.array(member, { maxLength: 3 }).map((values) => one('$pull', 'arr', { $nin: values })),
     fc.array(member, { maxLength: 3 }).map((values) => one('$pullAll', 'arr', values)),
     fc.constantFrom(1, -1).map((direction) => one('$pop', 'arr', direction)),
   )

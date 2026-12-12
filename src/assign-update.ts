@@ -89,6 +89,13 @@ const shouldReplaceForMax = (current: unknown, candidate: unknown): boolean => {
   return (candidate as number) > (current as number)
 }
 
+// Only predict standalone numeric membership. Other predicates can require casting or collation.
+const numericAllowList = (matcher: unknown): Set<unknown> | undefined => {
+  if (typeof matcher !== 'object' || matcher === null || !('$nin' in matcher) || Object.keys(matcher).length !== 1) return
+  const values = matcher.$nin
+  return Array.isArray(values) && values.every(Number.isFinite) ? new Set(values) : undefined
+}
+
 type OperatorFn = (doc: Doc, path: string, argument: unknown) => void
 
 const operators: Record<string, OperatorFn> = {
@@ -164,7 +171,8 @@ const operators: Record<string, OperatorFn> = {
     const located = getAtPath(doc, path)
     const existing = located?.exists ? toArray(located.container[located.leaf]) : undefined
     if (!existing) return
-    const filtered = existing.filter((entry) => !deepEqualJson(entry, matcher))
+    const allowed = numericAllowList(matcher)
+    const filtered = allowed && existing.every(Number.isFinite) ? existing.filter((entry) => allowed.has(entry)) : existing.filter((entry) => !deepEqualJson(entry, matcher))
     setAtPath(doc, path, filtered)
   },
   $pullAll: (doc, path, values) => {

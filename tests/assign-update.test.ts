@@ -227,6 +227,19 @@ describe('applyUpdate', () => {
   })
 
   describe('$pull and $pullAll', () => {
+    it('keeps allowed numeric IDs in their original order, including duplicates', () => {
+      const doc = { nested: { ids: [3, 0, 2, 3, 1] } }
+      expect(applyUpdate(doc, { $pull: { 'nested.ids': { $nin: [0, 3, 3] } } })).toEqual({ nested: { ids: [3, 0, 3] } })
+      expect(applyUpdate(doc, { $pull: { 'nested.ids': { $nin: [] } } })).toEqual({ nested: { ids: [] } })
+    })
+
+    it('does not treat compound, uncast or nonnumeric conditions as a numeric allow list', () => {
+      for (const matcher of [{ $nin: [1], $gt: 3 }, { $nin: ['1'] }, { $nin: [/1/] }, { $nin: 1 }, null]) {
+        expect(applyUpdate({ ids: [1, 2] }, { $pull: { ids: matcher } })).toEqual({ ids: [1, 2] })
+      }
+      expect(applyUpdate({ ids: [[1]] }, { $pull: { ids: { $nin: [1] } } })).toEqual({ ids: [[1]] })
+    })
+
     it('$pull is a no-op when the field is not an array', () => {
       const result = applyUpdate({ tags: 'string' }, { $pull: { tags: 'a' } })
       expect(result).toEqual({ tags: 'string' })

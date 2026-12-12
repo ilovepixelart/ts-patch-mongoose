@@ -181,13 +181,25 @@ test('throwing metadata getter leaves the row without metadata or onError notifi
   assert.equal(changed[0].metadata, undefined)
   assert.deepEqual(errors, [])
 })
-for (const operation of ['bulkWrite', 'pipeline', 'arrayFilters'])
+test('arrayFilters records the actual changed element', async () => {
+  await Item.updateOne({ sku: 'A' }, { $set: { 'lines.$[line].v': 1 } }, { arrayFilters: [{ 'line.k': 'x' }] })
+  assert.equal((await get('A')).lines[0].v, 1)
+  const changed = await rows()
+  assert.equal(changed.length, 1)
+  assert.deepEqual(changed[0].patch, [
+    { op: 'test', path: '/lines/0/v', value: 0 },
+    { op: 'replace', path: '/lines/0/v', value: 1 },
+  ])
+  assert.equal(events.length, 1)
+  assert.equal(events[0].oldDoc.lines[0].v, 0)
+  assert.equal(events[0].doc.lines[0].v, 1)
+})
+for (const operation of ['bulkWrite', 'pipeline'])
   test(`${operation} changes storage without a history row or update event`, async () => {
     if (operation === 'bulkWrite') await Item.bulkWrite([{ updateOne: { filter: { sku: 'A' }, update: { $inc: { n: 1 } } } }])
     if (operation === 'pipeline') await Item.updateOne({ sku: 'A' }, [{ $set: { n: 1 } }], { updatePipeline: true })
-    if (operation === 'arrayFilters') await Item.updateOne({ sku: 'A' }, { $set: { 'lines.$[line].v': 1 } }, { arrayFilters: [{ 'line.k': 'x' }] })
     const a = await get('A')
-    assert.equal(operation === 'arrayFilters' ? a.lines[0].v : a.n, 1)
+    assert.equal(a.n, 1)
     assert.deepEqual(await rows(), [])
     assert.deepEqual(events, [])
   })
