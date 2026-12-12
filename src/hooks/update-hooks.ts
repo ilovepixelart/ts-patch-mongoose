@@ -246,6 +246,11 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
   if (single) await updatePatches(opts, query._context, candidates)
 }
 
+const releaseSnapshots = <T>(query: HookContext<T>): void => {
+  delete query._context?.filteredOriginals
+  delete query._context?.pendingUpdates
+}
+
 export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
   schema.pre(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
     const options = this.getOptions()
@@ -280,14 +285,19 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     })
   })
 
+  // A failed write or later pre hook skips the normal result handler.
+  schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, function (this: HookContext<T>, error: Error, _result: unknown, next: (error: Error) => void) {
+    releaseSnapshots(this)
+    next(error)
+  })
+
   schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>, result: unknown) {
     const options = this.getOptions()
     if (isHookIgnored(options)) return
     if (!this._context) return
 
     const { pendingUpdates, filteredOriginals } = this._context
-    delete this._context.filteredOriginals
-    delete this._context.pendingUpdates
+    releaseSnapshots(this)
     if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
       const single = isSingle(this.op)
       const id = returnedId(this.op, options, result)
