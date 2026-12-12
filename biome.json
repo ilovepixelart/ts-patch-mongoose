@@ -7,9 +7,10 @@
       "src/**/*.ts",
       "tests/**/*.ts",
       "type-tests/**",
-      "stryker.snapshots.config.mjs",
+      "stryker*.mts",
       "e2e/**",
       "bench/**",
+      "tools/**",
       "laws/**",
       "!laws/generated"
     ]
