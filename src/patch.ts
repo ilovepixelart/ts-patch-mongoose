@@ -265,10 +265,15 @@ export const updatePatches = async <T>(opts: PluginOptions<T>, context: PatchCon
     for (const { original, updated } of updates) await updatePatch(opts, context, updated, original)
     return
   }
-  for (const batch of chunk(updates, updateBatchSize)) {
+  // This queue is private to the completed write. Drain from the tail so
+  // processed snapshots become collectible without shifting the remaining rows.
+  updates.reverse()
+  while (updates.length) {
     const rows: UpdateRow[] = []
-    for (const { original, updated } of batch) {
-      const row = await prepareUpdate(opts, context, updated, original, true)
+    for (let i = 0; i < updateBatchSize; i++) {
+      const pair = updates.pop()
+      if (!pair) break
+      const row = await prepareUpdate(opts, context, pair.updated, pair.original, true)
       if (row) rows.push(row)
     }
     if (rows.length) await insertUpdates(context.collectionName, rows, opts.onError ?? console.error)

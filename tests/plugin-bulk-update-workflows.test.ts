@@ -37,6 +37,27 @@ describe('bulk update consumer workflows', () => {
     await Promise.all([Detail.collection.deleteMany({}), Forecast.collection.deleteMany({}), HistoryModel.deleteMany({})])
   })
 
+  it('releases processed snapshot pairs before the next batch without reordering events', async () => {
+    await Forecast.collection.insertMany(Array.from({ length: 501 }, (_, week) => ({ week })))
+    const query = Forecast.updateMany({}, { $inc: { week: 1 } })
+    let pending: { original: { week: number } }[] = []
+    let order: number[] = []
+    afterSelection.mockImplementationOnce(async () => {
+      pending = Reflect.get(query, '_context').pendingUpdates
+      order = pending.map((pair) => pair.original.week)
+    })
+    const remaining: number[] = []
+    notify.mockImplementation(() => {
+      remaining.push(pending.length)
+    })
+    await query.exec()
+    expect(order).toHaveLength(501)
+    expect(notify.mock.calls.map(([event]) => event.oldDoc.week)).toEqual(order)
+    expect(remaining[499]).toBe(1)
+    expect(remaining[500]).toBe(0)
+    expect(await HistoryModel.countDocuments()).toBe(501)
+  })
+
   it('keeps scoped string IDs, no-ops and per-row versions aligned across a 500-row boundary', async () => {
     const parent = new Types.ObjectId()
     const rows = Array.from({ length: 503 }, (_, index) => ({ _id: new Types.ObjectId(), parent: index === 502 ? new Types.ObjectId() : parent, status: index === 499 ? 'ignore' : 'open' }))

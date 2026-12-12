@@ -84,6 +84,7 @@
     "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish",
     "bench": "npm run tools:build && npm run build && node --expose-gc .tool-build/bench/bench.mjs",
     "bench:retention": "npm run tools:build && node --expose-gc .tool-build/bench/retention.mjs",
+    "bench:bulk-memory": "npm run tools:build && npm run build && node --expose-gc .tool-build/bench/bulk-memory.mjs",
     "bench:delete-retention": "npm run tools:build && npm run build && node --expose-gc .tool-build/bench/delete-retention.mjs",
     "bench:arrays": "npm run tools:build && node --expose-gc .tool-build/bench/array-snapshots.mjs",
     "bench:audit": "npm run tools:build && node .tool-build/bench/audit-cost.mjs",
