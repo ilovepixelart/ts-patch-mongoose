@@ -7,7 +7,7 @@ const { hasPath } = require('./gates.cjs') as typeof import('./gates.cjs')
 // Rejected updates exercise the error path and should produce no history or events.
 // Fixture 1: n 1, tags ['t1'], labels ['l1', 'l2'], meta { color 'red', size 1 }, secret 's1',
 // extra { a 1, nul null, list ['x', 'y'], empty [], obj { k 'v' }, 'sl/ash' 1, 'ti~lde' 2 }, and
-// no score, note, at or items. Targets are fields the `full` profile does not omit.
+// price Decimal128 1.5, at midnight UTC on 2020-01-01. No score, note or items. Targets are fields the `full` profile does not omit.
 
 const update = (name: string, change: unknown): Operation => ({ name, run: ({ M, o, oid }) => M.updateOne({ _id: oid(1) }, change, o) })
 
@@ -37,6 +37,11 @@ const operations: Operation[] = [
   update('updateOne:unset-through-scalar', { $unset: { 'extra.a.b': 1 } }),
   update('updateOne:unset-through-null', { $unset: { 'extra.nul.b': 1 } }),
 
+  update('updateOne:binary-same', { $set: { bytes: Buffer.from([0, 254]) } }),
+  update('updateOne:decimal-inc', { $inc: { price: 2.5 } }),
+  { ...update('updateOne:long-inc', { $inc: { 'bigs.0': 1n } }), available: hasPath('bigs') },
+  update('updateOne:date-offset', { $set: { at: '2025-01-02T01:02:03.456+02:00' } }),
+  update('updateOne:date-same-instant', { $set: { at: '2020-01-01T02:00:00.000+02:00' } }),
   update('updateOne:inc-missing', { $inc: { score: 5 } }),
   update('updateOne:inc-through-scalar', { $inc: { 'extra.a.b': 1 } }),
   update('updateOne:inc-through-null', { $inc: { 'extra.nul.b': 1 } }),

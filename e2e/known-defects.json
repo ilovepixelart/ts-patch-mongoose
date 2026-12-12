@@ -34,6 +34,107 @@
       "scenario": "omit/save:subdocument-array/*",
       "paths": ["$.items[0].qty"],
       "reason": "The second save changes only an omitted quantity. The last published event contains the quantity at the first save."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:binary-same/*",
+      "paths": [
+        "$.bytes.buffer",
+        "$.bytes.position",
+        "$.bytes.sub_type",
+        "$.bytes.0",
+        "$.bytes.1"
+      ],
+      "reason": "Setting identical bytes records a Buffer in place of the unchanged BSON Binary value."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:binary-same/*",
+      "paths": [
+        "$.bytes.type",
+        "$.bytes.data[0]",
+        "$.bytes.data[1]",
+        "$.bytes"
+      ],
+      "reason": "Setting identical bytes records a Buffer in place of the unchanged BSON Binary value."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:decimal-inc/*",
+      "paths": ["$.price"],
+      "reason": "Incrementing Decimal128 1.5 by 2.5 records the operand 2.5 instead of the stored decimal 4.0."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:decimal-inc/*",
+      "paths": ["$.price", "$.price.$numberDecimal"],
+      "reason": "Incrementing Decimal128 1.5 by 2.5 records the operand 2.5 instead of the stored decimal 4.0."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:date-offset/*",
+      "paths": ["$.at"],
+      "reason": "The recorded offset string differs from the UTC Date stored by MongoDB."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:date-offset/*",
+      "paths": ["$.at"],
+      "reason": "The recorded offset string differs from the UTC Date stored by MongoDB."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:date-same-instant/*",
+      "paths": ["$.at"],
+      "reason": "An equivalent offset string causes a spurious update for an unchanged Date."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:date-same-instant/*",
+      "paths": ["$.at"],
+      "reason": "An equivalent offset string causes a spurious update for an unchanged Date."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 7,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 7,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 8,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 8,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
+    },
+    {
+      "oracle": "updated-doc",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 9,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
+    },
+    {
+      "oracle": "replay",
+      "scenario": "full/updateOne:long-inc/*",
+      "mongoose": 9,
+      "paths": ["$.bigs[0]"],
+      "reason": "Incrementing a BigInt array element from 5 to 6 records zero."
     }
   ]
 }
