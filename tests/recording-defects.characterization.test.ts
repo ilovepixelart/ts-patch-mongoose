@@ -116,35 +116,81 @@ describe('characterization: recording defects', () => {
     expect(await HistoryModel.find({ op: 'findOneAndUpdate' }).lean()).toMatchObject([{ collectionId: updated?._id }])
   })
 
-  it('characterization: a conditional $pull records nothing', async () => {
+  it('a conditional $pull records the stored change', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, { $pull: { lines: { v: { $gt: 1 } } } })
     expect((await Item.findOne({ sku: 'a' }).lean())?.lines).toEqual([{ k: 'p', v: 1 }])
-    expect(await recorded()).toEqual([])
+    expect((await recorded()).map((r) => r.patch)).toEqual([[{ op: 'remove', path: '/lines/1' }]])
   })
 
-  it('characterization: a positional $ update records nothing', async () => {
+  it('a positional $ update records the stored change', async () => {
     await seed()
     await Item.updateOne({ sku: 'a', 'lines.k': 'q' }, { $set: { 'lines.$.v': 9 } })
     expect((await Item.findOne({ sku: 'a' }).lean())?.lines).toEqual([
       { k: 'p', v: 1 },
       { k: 'q', v: 9 },
     ])
-    expect(await recorded()).toEqual([])
+    expect((await recorded()).map((r) => r.patch)).toEqual([[{ op: 'replace', path: '/lines/1/v', value: 9 }]])
   })
 
-  it('characterization: a $push at position 0 records the value as appended at the end', async () => {
+  it('a $push at position 0 records the resulting order', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, { $push: { tags: { $each: ['w'], $position: 0 } } })
     expect((await Item.findOne({ sku: 'a' }).lean())?.tags).toEqual(['w', 'x', 'y'])
-    expect((await recorded()).map((r) => r.patch)).toEqual([[{ op: 'add', path: '/tags/2', value: 'w' }]])
+    expect((await recorded()).map((r) => r.patch)).toEqual([
+      [
+        { op: 'replace', path: '/tags/1', value: 'x' },
+        { op: 'replace', path: '/tags/0', value: 'w' },
+        { op: 'add', path: '/tags/2', value: 'y' },
+      ],
+    ])
   })
 
-  it('characterization: a pipeline update records nothing', async () => {
+  it('a pipeline update records the stored change', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, [{ $set: { count: { $add: ['$count', 3] } } }], { updatePipeline: true } as never)
     expect((await Item.findOne({ sku: 'a' }).lean())?.count).toBe(3)
-    expect(await recorded()).toEqual([])
+    expect((await recorded()).map((r) => r.patch)).toEqual([[{ op: 'replace', path: '/count', value: 3 }]])
+  })
+
+  it('records every changed element for $[] and skips unchanged rows', async () => {
+    await seed()
+    await Item.collection.updateOne({ sku: 'b' }, { $set: { lines: [] } })
+    events.length = 0
+    await Item.updateMany({}, { $inc: { 'lines.$[].v': 1 } })
+    expect(events).toEqual([UPDATED, UPDATED])
+    const rows = await recorded()
+    expect(rows).toHaveLength(2)
+    for (const row of rows)
+      expect(row.patch).toEqual(
+        expect.arrayContaining([
+          { op: 'replace', path: '/lines/0/v', value: 2 },
+          { op: 'replace', path: '/lines/1/v', value: 3 },
+        ]),
+      )
+  })
+
+  it('tracks $sort and $slice together with a renamed sibling field', async () => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, { $push: { tags: { $each: ['z'], $sort: -1, $slice: 2 } }, $rename: { count: 'total' } }, { strict: false })
+    expect((await recorded())[0]?.patch).toEqual(
+      expect.arrayContaining([
+        { op: 'replace', path: '/tags/0', value: 'z' },
+        { op: 'remove', path: '/count' },
+        { op: 'add', path: '/total', value: 0 },
+      ]),
+    )
+  })
+
+  it('captures pipeline removals after the filter stops matching', async () => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, [{ $set: { sku: 'd' } }, { $unset: 'tags' }], { updatePipeline: true } as never)
+    expect((await recorded())[0]?.patch).toEqual(
+      expect.arrayContaining([
+        { op: 'replace', path: '/sku', value: 'd' },
+        { op: 'remove', path: '/tags' },
+      ]),
+    )
   })
 
   it('characterization: Model.bulkWrite records nothing', async () => {

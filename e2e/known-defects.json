@@ -279,18 +279,6 @@
     },
     {
       "oracle": "recorded",
-      "scenario": "*/updateOne:positional/*",
-      "paths": ["$.labels[*]"],
-      "reason": "An update through the positional $ operator changes the stored document, but the plugin records no history entry and no event"
-    },
-    {
-      "oracle": "recorded",
-      "scenario": "*/updateOne:pipeline/*",
-      "paths": ["$.n"],
-      "reason": "An update with an aggregation pipeline changes the stored document, but the plugin records no history entry and no event"
-    },
-    {
-      "oracle": "recorded",
       "scenario": "*/updateOne:set-map/*",
       "paths": ["$.dict**"],
       "reason": "A $set of a Map field changes the stored document, but the plugin diffs Maps as empty objects and records nothing"
@@ -690,18 +678,6 @@
       "mongoose": 9,
       "paths": ["$history"],
       "reason": "An update of a path inside a Mixed field changes the stored document, but the plugin records no history entry and no event"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:positional/*",
-      "paths": ["$history"],
-      "reason": "An update through the positional $ operator changes the stored document, but the plugin records no history entry and no event"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:pipeline/*",
-      "paths": ["$history"],
-      "reason": "An update with an aggregation pipeline changes the stored document, but the plugin records no history entry and no event"
     },
     {
       "oracle": "replay",

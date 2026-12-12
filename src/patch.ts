@@ -152,6 +152,11 @@ const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>
 
   const patch = jsonPatchCompare(originalObject, currentObject, true)
   if (isEmpty(patch)) return
+  // Compute the patch from stored values before Mongoose applies defaults.
+  if (context.eventSnapshot) {
+    original = context.eventSnapshot(original)
+    current = context.eventSnapshot(current)
+  }
   emitEvent(context, opts.eventUpdated, { oldDoc: original, doc: current, patch })
   if (!isPatchHistoryEnabled(opts, context)) return
 
