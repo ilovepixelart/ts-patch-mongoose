@@ -148,7 +148,16 @@ describe('patch tests', () => {
   })
 
   describe('updatePatch', () => {
-    it('should return if one object is empty', async () => {
+    it.each([true, false])('skips an empty visible snapshot (adding=%s)', async (adding) => {
+      const doc = await UserModel.create({ name: 'John', role: 'user' })
+      const empty = { _id: doc._id } as HydratedDocument<User>
+      const visible = { _id: doc._id, name: 'John' } as HydratedDocument<User>
+      vi.clearAllMocks()
+      await updatePatch<User>({ eventUpdated: 'changed', omit: ['_id'], patchHistoryDisabled: true }, { op: 'updateOne', modelName: 'User', collectionName: 'users' }, adding ? visible : empty, adding ? empty : visible)
+      expect(em.emit).not.toHaveBeenCalled()
+    })
+
+    it('does not emit when no update event is configured', async () => {
       const current = await UserModel.create({ name: 'John', role: 'user' })
 
       vi.clearAllMocks()

@@ -21,6 +21,8 @@ interface Doc {
   count: number
   tags: string[]
   lines: Line[]
+  metrics?: Map<string, number>
+  extra?: Record<string, unknown>
   secret?: string
 }
 
@@ -36,6 +38,8 @@ const schema = new Schema<Doc>({
   count: { type: Number, default: 0 },
   tags: [String],
   lines: [new Schema<Line>({ k: String, v: Number }, { _id: false })],
+  metrics: { type: Map, of: Number },
+  extra: Schema.Types.Mixed,
   secret: { type: String, select: false },
 })
 schema.plugin(patchHistoryPlugin, {
@@ -234,11 +238,49 @@ describe('characterization: recording defects', () => {
     expect(versions.sort()).toEqual([1, 2])
   })
 
-  it('characterization: a $set of a path strict mode drops records it as added', async () => {
+  it('preserves the original Mixed snapshot when a nested field changes', async () => {
+    await seed({ extra: { count: 4, constructor: { x: 1 } } })
+    await Item.updateOne({ sku: 'a' }, { $inc: { 'extra.count': 2 } })
+    expect(await Item.collection.findOne({ sku: 'a' })).toMatchObject({ extra: { count: 6 } })
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'replace', path: '/extra/count', value: 6 }])
+  })
+
+  it('records the exact BSON timestamp assigned by the server',async()=>{
+    await seed({extra:{}})
+    await Item.updateOne({sku:'a'},{$currentDate:{'extra.ts':{$type:'timestamp'}}} as never)
+    const stored=await Item.collection.findOne({sku:'a'})
+    const timestamp = stored?.extra?.ts
+    expect(timestamp).toBeInstanceOf(mongoose.mongo.Timestamp)
+    expect((await recorded())[0]?.patch).toEqual([{op:'add',path:'/extra/ts',value:JSON.parse(JSON.stringify(timestamp))}])
+  })
+
+  it('records a cast Map as a JSON object', async () => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, { $set: { metrics: { total: '2' } } } as never)
+    expect(await Item.collection.findOne({ sku: 'a' })).toMatchObject({ metrics: { total: 2 } })
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'add', path: '/metrics', value: { total: 2 } }])
+  })
+
+  it('captures implicit assignments to Mixed fields', async () => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, { 'extra.value': 42 })
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'add', path: '/extra', value: { value: 42 } }])
+  })
+
+  it('skips a strict-mode no-op', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, { $set: { notInSchema: 1 } } as never)
     expect(await Item.collection.findOne({ sku: 'a' })).not.toHaveProperty('notInSchema')
-    expect((await recorded()).map((r) => r.patch)).toEqual([[{ op: 'add', path: '/notInSchema', value: 1 }]])
+    expect(await recorded()).toEqual([])
+  })
+
+  it.each([true, false])('respects strict=%s when a valid path changes too', async (strict) => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, { $set: { count: 2, notInSchema: 1 } } as never, { strict })
+    const stored = await Item.collection.findOne({ sku: 'a' })
+    expect(stored).toMatchObject({ count: 2 })
+    expect(Object.hasOwn(stored ?? {}, 'notInSchema')).toBe(!strict)
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'replace', path: '/count', value: 2 }, ...(strict ? [] : [{ op: 'add', path: '/notInSchema', value: 1 }])])
   })
 
   it('characterization: a select: false path is recorded in the create entry', async () => {
