@@ -57,6 +57,16 @@ describe('patch tests', () => {
       expect(originalObject.createdAt).toBeUndefined()
     })
 
+    it('preserves large integers in Map entries as decimal strings before omission', () => {
+      const value = {
+        totals: new Map([
+          ['large', 9007199254740993n],
+          ['private', 2n],
+        ]),
+      }
+      expect(getJsonOmit<typeof value>({ omit: ['totals.private'] }, value as HydratedDocument<typeof value>)).toStrictEqual({ totals: { large: '9007199254740993' } })
+    })
+
     it('should not omit properties from currentObject and originalObject if opts is empty', async () => {
       const original = await UserModel.create({ name: 'John', role: 'user' })
       const current = await UserModel.create({ name: 'John', role: 'admin' })

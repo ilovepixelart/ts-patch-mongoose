@@ -71,6 +71,7 @@
     "test:e2e": "npm run build && node e2e/e2e.mjs",
     "test:e2e:tools": "node --test \"e2e/**/*.test.mjs\"",
     "test:mutation": "stryker run",
+    "test:mutation:snapshots": "stryker run stryker.snapshots.config.mjs",
     "test:mutation:e2e": "stryker run stryker.e2e.config.mjs",
     "laws": "node laws/check.mjs",
     "laws:fast": "node laws/check.mjs --fast",
