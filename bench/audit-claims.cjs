@@ -78,11 +78,23 @@ test('sorted delete removes B but preDelete removes the child of A', async () =>
     [String(a._id)],
   )
 })
-test('case-insensitive write is missing from history and events', async () => {
-  await Item.updateOne({ sku: 'a' }, { $inc: { n: 1 } }, { collation: { locale: 'en', strength: 2 } })
-  assert.equal((await get('A')).n, 1)
-  assert.deepEqual(await rows(), [])
-  assert.deepEqual(events, [])
+test('case-insensitive write records the matched document and patch', async () => {
+  const write = await Item.updateOne({ sku: 'a' }, { $inc: { n: 1 } }, { collation: { locale: 'en', strength: 2 } })
+  const changed = await get('A')
+  assert.equal(write.matchedCount, 1)
+  assert.equal(changed.n, 1)
+  const entries = await rows()
+  assert.equal(entries.length, 1)
+  assert.equal(String(entries[0].collectionId), String(changed._id))
+  assert.equal(entries[0].version, 1)
+  assert.deepEqual(entries[0].patch, [
+    { op: 'test', path: '/n', value: 0 },
+    { op: 'replace', path: '/n', value: 1 },
+  ])
+  assert.deepEqual(
+    events.map((event) => [String(event.doc._id), event.patch]),
+    [[String(changed._id), entries[0].patch]],
+  )
 })
 test('stale predicate records a write that matched zero', async () => {
   race = true
