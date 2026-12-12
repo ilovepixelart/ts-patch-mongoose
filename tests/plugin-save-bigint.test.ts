@@ -8,7 +8,7 @@ import server from './mongo/server'
 // Vitest still collects skipped suites. Mongoose 6 needs a valid placeholder schema.
 const supported = 'BigInt' in mongoose.Schema.Types
 const big = supported ? BigInt : Number
-describe.skipIf(!supported)('save with BSON Long values', () => {
+describe.skipIf(!supported)('BSON Long values', () => {
   const db = server('save-bigint')
   const event = vi.fn()
   const schema = new mongoose.Schema({ n: Number, total: big, amounts: [big] })
@@ -54,6 +54,21 @@ describe.skipIf(!supported)('save with BSON Long values', () => {
       { op: 'replace', path: '/n', value: 1 },
     ])
   })
+  it('preserves adjacent unsafe integers in a query assignment and its history', async () => {
+    const { _id } = await seed()
+    const value = 9007199254740992n
+    await Item.updateOne({ _id }, { $set: { total: value } })
+    const stored = await Item.collection.findOne({ _id }, { promoteLongs: false })
+    expect(stored?.total.toString()).toBe(value.toString())
+    const patch = [
+      { op: 'test', path: '/total', value: '9007199254740993' },
+      { op: 'replace', path: '/total', value: value.toString() },
+    ]
+    expect((await HistoryModel.findOne({ collectionId: _id, op: 'updateOne' }).lean())?.patch).toEqual(patch)
+    expect(event).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patch }))
+    expect(event.mock.calls[0][0].doc.total).toBe(value)
+  })
+
   it('uses exact decimal strings on both sides of a patch', async () => {
     const doc = await seed()
     doc.set('total', 9007199254740994n)

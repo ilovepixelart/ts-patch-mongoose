@@ -34,6 +34,7 @@ const fields = (mongoose: Mongoose) => ({
   items: [{ name: String, qty: Number }],
   extra: mongoose.Schema.Types.Mixed,
   price: mongoose.Schema.Types.Decimal128,
+  bytes: Buffer,
   dict: { type: Map, of: Number },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: OWNER_MODEL },
   ...(hasBigInt(mongoose) && { big: mongoose.Schema.Types.BigInt, bigs: [mongoose.Schema.Types.BigInt] }),
@@ -363,7 +364,9 @@ export = async ({ mongoose, pkg, MongoMemoryReplSet, onScenario = () => {} }: Ru
     const runOne = async (M: FixtureModel, operation: Operation, mode: keyof typeof modes, options: Record<string, unknown>) => {
       await M.collection.deleteMany({})
       await history.deleteMany({})
-      await M.collection.insertMany(seeds())
+      const initial = seeds()
+      if (operation.name === 'updateOne:binary-same') Object.assign(initial[0], { bytes: Buffer.from([0, 254]) })
+      await M.collection.insertMany(initial)
       rec.clear()
       // What the store oracles (e2e/store-oracle.mts) judge a scenario by, besides what it recorded.
       const record: Record<string, unknown> = { omit: options.omit ?? null, silent: operation.silent === true, historyExpected: !options.patchHistoryDisabled && operation.history !== false }
