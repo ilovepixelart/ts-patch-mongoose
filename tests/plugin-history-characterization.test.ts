@@ -334,10 +334,10 @@ describe('history characterization (no session)', () => {
       expect(sessionKeys).toEqual([])
     })
 
-    it('updateOne reads through a cursor and the last version, then inserts the entry', async () => {
+    it('updateOne reads through a cursor, performs the write, then records the next version', async () => {
       const doc = await ItemModel.create({ name: 'a' })
       const { commands, sessionKeys } = await run(() => ItemModel.updateOne({ _id: doc._id }, { $set: { count: 1 } }))
-      expect(commands).toEqual(['charitems.find', 'history.findOne', 'history.insertOne', 'charitems.updateOne'])
+      expect(commands).toEqual(['charitems.find', 'charitems.updateOne', 'history.findOne', 'history.insertOne'])
       expect(sessionKeys).toEqual([])
     })
 
