@@ -78,6 +78,7 @@
     "laws:write": "node laws/check.mjs --write",
     "clean": "rm -rf ./dist",
     "type:check": "tsc --noEmit",
+    "type:check:consumer": "tsc -p type-tests/tsconfig.json",
     "type:check:tests": "tsc --noEmit -p tests/tsconfig.json",
     "build": "pkgroll --clean-dist",
     "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish",

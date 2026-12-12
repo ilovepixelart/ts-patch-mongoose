@@ -121,6 +121,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Check CommonJS and ESM consumer types
+        run: npm run type:check:consumer
+
       # publint checks package.json against the files it ships; attw resolves the
       # packed types under every module resolution mode.
       - name: Package lint
