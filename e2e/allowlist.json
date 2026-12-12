@@ -377,6 +377,98 @@
       "paths": ["$.getterCalls[*].arg.value.__v"],
       "reason": "Use the version assigned by Mongoose on successful save.",
       "mongoose": 9
+    },
+    {
+      "scenario": "*/upsert:*-insert/committed",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[*]",
+        "$.onError[*]"
+      ],
+      "reason": "Read the inserted document inside the explicit session so create callbacks can run."
+    },
+    {
+      "scenario": "*/save:repeated/committed",
+      "paths": [
+        "$.history[1]",
+        "$.history[2]",
+        "$.events[1]",
+        "$.events[2]",
+        "$.getterCalls[3]",
+        "$.getterCalls[4]",
+        "$.getterCalls[5]",
+        "$.getterCalls[6]",
+        "$.getterCalls[7]",
+        "$.getterCalls[8]"
+      ],
+      "reason": "Later saves can see the document inserted earlier in this session."
+    },
+    {
+      "scenario": "full/save:subdocument-array/committed",
+      "paths": [
+        "$.events[1].payload.oldDoc.value.__v",
+        "$.events[1].payload.oldDoc.value.items"
+      ],
+      "reason": "The previous save in this session supplied the array and version."
+    },
+    {
+      "scenario": "full/updateOne:repeated/committed",
+      "paths": [
+        "$.history[1].patch[0].value",
+        "$.events[1].payload.oldDoc.value.n",
+        "$.events[1].payload.patch.value[0].value",
+        "$.history[2].patch[0].value",
+        "$.events[2].payload.oldDoc.value.n",
+        "$.events[2].payload.patch.value[0].value"
+      ],
+      "reason": "Use the preceding transactional write as the next before-image."
+    },
+    {
+      "scenario": "*/upsert:*-insert/aborted",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[*]",
+        "$.onError[*]"
+      ],
+      "reason": "Read the inserted document inside the explicit session so create callbacks can run."
+    },
+    {
+      "scenario": "*/save:repeated/aborted",
+      "paths": [
+        "$.history[1]",
+        "$.history[2]",
+        "$.events[1]",
+        "$.events[2]",
+        "$.getterCalls[3]",
+        "$.getterCalls[4]",
+        "$.getterCalls[5]",
+        "$.getterCalls[6]",
+        "$.getterCalls[7]",
+        "$.getterCalls[8]"
+      ],
+      "reason": "Later saves can see the document inserted earlier in this session."
+    },
+    {
+      "scenario": "full/save:subdocument-array/aborted",
+      "paths": [
+        "$.events[1].payload.oldDoc.value.__v",
+        "$.events[1].payload.oldDoc.value.items"
+      ],
+      "reason": "The previous save in this session supplied the array and version."
+    },
+    {
+      "scenario": "full/updateOne:repeated/aborted",
+      "paths": [
+        "$.history[1].patch[0].value",
+        "$.events[1].payload.oldDoc.value.n",
+        "$.events[1].payload.patch.value[0].value",
+        "$.history[2].patch[0].value",
+        "$.events[2].payload.oldDoc.value.n",
+        "$.events[2].payload.patch.value[0].value"
+      ],
+      "reason": "Use the preceding transactional write as the next before-image."
     }
   ]
 }

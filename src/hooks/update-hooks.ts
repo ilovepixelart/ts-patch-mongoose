@@ -82,7 +82,7 @@ const insertedId = (result: unknown): unknown => {
 
 // Without a reported _id, the filter finds the inserted document first: nothing matched it before the
 // upsert. The values the update sets come after, newest _id first.
-const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>, updateQuery: UpdateWithAggregationPipeline | UpdateQuery<T> | null, options: Pick<QueryOptions, 'collation'>): Promise<HydratedDocument<T> | null> => {
+const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>, updateQuery: UpdateWithAggregationPipeline | UpdateQuery<T> | null, options: Pick<QueryOptions, 'collation' | 'session'>): Promise<HydratedDocument<T> | null> => {
   const { update, commands } = splitUpdateAndCommands(updateQuery)
   const simulated = assignUpdate(model.hydrate({}), update, commands) as unknown as Record<string, unknown>
   const simulatedFilter = Object.fromEntries(Object.entries(simulated).filter(([, v]) => v !== undefined))
@@ -114,6 +114,7 @@ type Updates<T> = NonNullable<HookContext<T>['_context']['pendingUpdates']>
 const isSingle = (op: string) => op !== 'updateMany' && op !== 'update'
 
 // Explicit null opts out of transactionAsyncLocalStorage. Leave absent sessions unset.
+const snapshotOptions = (options: QueryOptions) => ({ ...sessionOptions(options), ...(options.collation && { collation: options.collation }) })
 const sessionOptions = (options: QueryOptions) => (options.session === undefined ? {} : { session: options.session })
 
 const returnedId = (op: string, options: QueryOptions, result: unknown): unknown => {
@@ -252,7 +253,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const model = this.model as Model<T>
     const filter = this.getFilter()
-    const readOptions = options.collation ? { collation: options.collation } : {}
+    const readOptions = snapshotOptions(options)
 
     this._context = {
       op: this.op,
@@ -266,7 +267,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const read = model.find(filter).setOptions(readOptions)
     if (options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
       // Hydration can invent different default subdocument IDs on each read.
-      this._context.filteredOriginals = await read.read('primary').setOptions(sessionOptions(options)).lean<HydratedDocument<T>[]>().exec()
+      this._context.filteredOriginals = await read.read('primary').lean<HydratedDocument<T>[]>().exec()
       return
     }
     const { update, commands } = splitUpdateAndCommands(this.getUpdate())
@@ -308,7 +309,8 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const model = this.model as Model<T>
     const id = insertedId(result)
     if (id === null) return
-    const current = id === undefined ? await findInserted(model, this.getFilter(), this.getUpdate(), options.collation ? { collation: options.collation } : {}) : ((await model.findById(id).lean().exec()) as HydratedDocument<T> | null)
+    const readOptions = snapshotOptions(options)
+    const current = id === undefined ? await findInserted(model, this.getFilter(), this.getUpdate(), readOptions) : ((await model.findById(id, null, readOptions).lean().exec()) as HydratedDocument<T> | null)
 
     if (current) {
       this._context.createdDocs = [current] as HydratedDocument<T>[]

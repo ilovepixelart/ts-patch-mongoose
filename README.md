@@ -222,7 +222,7 @@ Deploy the index and upgrade all writers before relying on uniqueness. On a coll
 
 ## Transactions
 
-A session supplied on the write is used for delete snapshots and update readbacks. Ordinary simulated updates can still read outside that session. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
+Save, update and delete snapshots use the session supplied on the write, including matched upserts and reads of newly inserted documents. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
 
 By default, events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
 
@@ -236,7 +236,7 @@ await withPatchTransaction(mongoose.connection, async (session) => {
 })
 ```
 
-The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. The helper leaves history persistence unchanged. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
+The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
 
 
 ## Event payloads and bulk writes

@@ -35,7 +35,13 @@ export const saveHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>
       createdDocs: [current],
     }
 
-    const original = this.isNew ? undefined : ((await model.findById(current._id, null, readOptions).lean().exec()) as HydratedDocument<T> | null)
+    const session = this.$session()
+    const original = this.isNew
+      ? undefined
+      : ((await model
+          .findById(current._id, null, session ? { ...readOptions, session } : readOptions)
+          .lean()
+          .exec()) as HydratedDocument<T> | null)
     pending.set(this, { context, current, original } as PendingSave<unknown>)
   })
 

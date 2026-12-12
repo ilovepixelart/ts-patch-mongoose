@@ -3,7 +3,7 @@ import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
 import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
-import { eventQueue } from './transaction'
+import { eventQueue, historyOptions } from './transaction'
 
 import type { HydratedDocument, MongooseError, Types } from 'mongoose'
 import type { History, Metadata, PatchContext, PatchEvent, PluginOptions, User } from './types'
@@ -119,7 +119,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
 
     if (history && !isEmpty(bulk)) {
       const onError = opts.onError ?? console.error
-      await HistoryModel.bulkWrite(bulk, { ordered: false }).catch((error: MongooseError) => {
+      await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
         onError(error)
       })
     }
@@ -136,7 +136,7 @@ const maxVersionAttempts = 16
 type UpdateRow = History & { versioned: true }
 const nextVersion = async (collectionName: string, collectionId: Types.ObjectId): Promise<number> => {
   await HistoryModel.init()
-  const latest = await HistoryModel.findOne({ collectionName, collectionId }, { version: 1, _id: 0 }).sort('-version').lean().exec()
+  const latest = await HistoryModel.findOne({ collectionName, collectionId }, { version: 1, _id: 0 }, historyOptions()).sort('-version').lean().exec()
   return latest ? (latest.version ?? 0) + 1 : 0
 }
 
@@ -147,7 +147,9 @@ const versionConflict = (code?: number, message?: string) => code === 11000 && m
 const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Promise<void> => {
   for (let attempt = 0; ; attempt++) {
     try {
-      await HistoryModel.create(row)
+      const options = historyOptions()
+      if (options.session) await HistoryModel.create([row], options)
+      else await HistoryModel.create(row)
       return
     } catch (cause) {
       const error = cause as Error & { code?: number }
@@ -215,7 +217,7 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
   // Aggregation does not cast IDs. Match the history schema and its collectionId/version index.
   const ids = rows.map(({ collectionId }) => HistoryModel.castObject({ collectionId }).collectionId)
   await HistoryModel.init()
-  const latest = await HistoryModel.aggregate<{ _id: Types.ObjectId; version: number }>([{ $match: { collectionName, collectionId: { $in: ids } } }, { $sort: { collectionId: 1, version: -1 } }, { $group: { _id: '$collectionId', version: { $first: '$version' } } }])
+  const latest = await HistoryModel.aggregate<{ _id: Types.ObjectId; version: number }>([{ $match: { collectionName, collectionId: { $in: ids } } }, { $sort: { collectionId: 1, version: -1 } }, { $group: { _id: '$collectionId', version: { $first: '$version' } } }], historyOptions())
     .option({ batchSize: updateBatchSize + 1 })
     .exec()
   const versions = new Map(latest.map((entry) => [String(entry._id), entry.version + 1]))
@@ -229,7 +231,7 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
 
   // An unordered write may already have persisted some rows. Never replay the batch.
   const conflicts: UpdateRow[] = []
-  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch((error: BatchFailure) => {
+  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true, ...historyOptions() }).catch((error: BatchFailure) => {
     if (!error.writeErrors?.length) onError(error)
     else
       for (const failure of error.writeErrors) {
