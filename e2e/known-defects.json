@@ -67,90 +67,6 @@
     },
     {
       "oracle": "replay",
-      "scenario": "*/save:existing/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 7
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:existing/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 8
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:existing/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 9
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:populated/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 7
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:populated/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 8
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:populated/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 9
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:unchanged/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 7
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:unchanged/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 8
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:unchanged/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 9
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:subdocument-array/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 7
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:subdocument-array/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 8
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/save:subdocument-array/*",
-      "paths": ["$patch test /bigs/*"],
-      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
-      "mongoose": 9
-    },
-    {
-      "oracle": "replay",
       "scenario": "*/findOneAndReplace/*",
       "mongoose": 6,
       "paths": ["$.tags", "$.labels", "$.items"],
@@ -203,8 +119,7 @@
     },
     {
       "oracle": "updated-doc",
-      "scenario": "omit/save:subdocument-array/none",
-      "mongoose": 6,
+      "scenario": "omit/save:subdocument-array/*",
       "paths": ["$.items[0].qty"],
       "reason": "The second save changes only an omitted quantity. The last published event contains the quantity at the first save."
     }

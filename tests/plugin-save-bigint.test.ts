@@ -1,0 +1,73 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+import mongoose from 'mongoose'
+import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
+import { HistoryModel } from '../src/model'
+import server from './mongo/server'
+
+// Vitest still collects skipped suites. Mongoose 6 needs a valid placeholder schema.
+const supported = 'BigInt' in mongoose.Schema.Types
+const big = supported ? BigInt : Number
+describe.skipIf(!supported)('save with BSON Long values', () => {
+  const db = server('save-bigint')
+  const event = vi.fn()
+  const schema = new mongoose.Schema({ n: Number, total: big, amounts: [big] })
+  schema.plugin(patchHistoryPlugin, { eventUpdated: 'bigint' })
+  const Item = mongoose.model('SaveBigInt', schema)
+  const arrays = new mongoose.Schema({ amounts: [big] })
+  arrays.plugin(patchHistoryPlugin, { eventUpdated: 'bigint' })
+  const Arrays = mongoose.model('ArrayBigInt', arrays)
+  const nested = new mongoose.Schema({ children: [new mongoose.Schema({ amounts: [big] })] })
+  nested.plugin(patchHistoryPlugin, { eventUpdated: 'bigint' })
+  const Nested = mongoose.model('NestedBigInt', nested)
+  beforeAll(async () => {
+    await db.create()
+    patchEventEmitter.on('bigint', event)
+  })
+  afterAll(async () => {
+    patchEventEmitter.off('bigint', event)
+    await db.destroy()
+  })
+  const seed = () => Item.create({ n: 0, total: 9007199254740993n, amounts: [5n, -9007199254740993n] })
+  it('detects an array without a scalar BigInt sibling', async () => {
+    const doc = await Arrays.create({ amounts: [1n] })
+    await doc.save()
+    expect(event).not.toHaveBeenCalled()
+  })
+  it('detects an array in a child schema', async () => {
+    const doc = await Nested.create({ children: [{ amounts: [1n] }] })
+    await doc.save()
+    expect(event).not.toHaveBeenCalled()
+  })
+  it('leaves an unchanged save silent', async () => {
+    const doc = await seed()
+    await doc.save()
+    expect(event).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments({ collectionId: doc._id })).toBe(1)
+  })
+  it('records only the unrelated change', async () => {
+    const doc = await seed()
+    doc.n = 1
+    await doc.save()
+    expect(event.mock.calls[0][0].patch).toEqual([
+      { op: 'test', path: '/n', value: 0 },
+      { op: 'replace', path: '/n', value: 1 },
+    ])
+  })
+  it('uses exact decimal strings on both sides of a patch', async () => {
+    const doc = await seed()
+    doc.set('total', 9007199254740994n)
+    doc.set('amounts.1', -9007199254740994n)
+    await doc.save()
+    const row = await HistoryModel.findOne({ collectionId: doc._id, version: 1 }).lean()
+    expect(row?.patch).toEqual(
+      expect.arrayContaining([
+        { op: 'test', path: '/total', value: '9007199254740993' },
+        { op: 'replace', path: '/total', value: '9007199254740994' },
+        { op: 'test', path: '/amounts/1', value: '-9007199254740993' },
+        { op: 'replace', path: '/amounts/1', value: '-9007199254740994' },
+      ]),
+    )
+    expect(event.mock.calls[0][0].oldDoc.amounts).toStrictEqual([5n, -9007199254740993n])
+  })
+})

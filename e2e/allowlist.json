@@ -2,6 +2,96 @@
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
   "entries": [
     {
+      "scenario": "*/save:existing/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:existing/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:existing/*",
+      "mongoose": 9,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:populated/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:populated/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:populated/*",
+      "mongoose": 9,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:repeated/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:repeated/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:repeated/*",
+      "mongoose": 9,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:unchanged/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:unchanged/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:unchanged/*",
+      "mongoose": 9,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:subdocument-array/*",
+      "mongoose": 7,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:subdocument-array/*",
+      "mongoose": 8,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
+      "scenario": "*/save:subdocument-array/*",
+      "mongoose": 9,
+      "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],
+      "reason": "Read BSON Long values as BigInts in the original save snapshot."
+    },
+    {
       "scenario": "timestamps/updateOne/*",
       "mongoose": 6,
       "paths": ["$.events[0].payload.doc.value.createdAt"],
@@ -212,10 +302,9 @@
       "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
     },
     {
-      "scenario": "omit/save:subdocument-array/none",
-      "mongoose": 6,
+      "scenario": "omit/save:subdocument-array/*",
       "paths": ["$.history[1]", "$.events[1]"],
-      "reason": "With Map serialization fixed the second save changes only an omitted quantity. It produces no history or event."
+      "reason": "With Map and BigInt serialization fixed the second save changes only an omitted quantity. It produces no history or event."
     },
     {
       "scenario": "*/save:existing/*",
