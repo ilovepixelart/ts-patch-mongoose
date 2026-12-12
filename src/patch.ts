@@ -15,7 +15,11 @@ const applyOmit = <T>(object: Partial<T>, opts: PluginOptions<T>): Partial<T> =>
   return opts.omit ? omit(object, opts.omit) : object
 }
 
-const replacer = (_key: string, value: unknown): unknown => (typeof value === 'bigint' ? value.toString() : value)
+const replacer = (_key: string, value: unknown): unknown => {
+  if (typeof value === 'bigint') return value.toString()
+  // Hydrated snapshots can contain Maps while lean snapshots contain plain objects.
+  return value instanceof Map ? Object.fromEntries(value) : value
+}
 
 export const getJsonOmit = <T>(opts: PluginOptions<T>, doc: HydratedDocument<T>): Partial<T> => {
   // NOSONAR — structuredClone cannot handle mongoose documents (they contain non-cloneable methods)

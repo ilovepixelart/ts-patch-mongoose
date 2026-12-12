@@ -12,6 +12,10 @@ describe('applyUpdate', () => {
   })
 
   describe('$unset', () => {
+    it('removes numeric object keys without treating the object as an array', () => {
+      expect(applyUpdate({ items: { 0: 'a', 1: 'b' } }, { $unset: { 'items.1': 1 } })).toStrictEqual({ items: { 0: 'a' } })
+    })
+
     it('sets an array element to null without shrinking the array', () => {
       const result = applyUpdate({ items: ['a', 'b', 'c'] }, { $unset: { 'items.1': '' } })
       const items = (result as { items: unknown[] }).items

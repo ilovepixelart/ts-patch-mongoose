@@ -77,6 +77,9 @@ Mutation testing changes `src/` one small edit at a time and checks that a test 
 locally, not in CI: a full run of either suite takes hours.
 
 - `npm run test:mutation` runs it against the unit and integration suite (`stryker.config.mjs`).
+- `npm run test:mutation:snapshots` checks array unsets, JSON serialization and empty patch suppression
+  against four focused suites. It fails if a mutation survives or lacks coverage. The configuration resolves
+  line ranges from source markers so they follow edits to the surrounding code.
 - `npm run test:mutation:e2e` runs it against the end-to-end suite on the packed package
   (`stryker.e2e.config.mjs`, `e2e/mutation/mutant.mjs`). A mutant counts as killed when any scenario's
   record differs from the unmutated build. A full run takes hours, so scope it while working on

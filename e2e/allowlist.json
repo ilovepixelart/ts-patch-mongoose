@@ -20,6 +20,92 @@
         "$.getterCalls[*].arg.value.items[0]._id"
       ],
       "reason": "The seed lacks the array. Add the stored array with its generated element ID instead of appending to an assumed empty array."
+    },
+    {
+      "scenario": "*/replaceOne/*",
+      "paths": [
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.patch.value[*].value.a"
+      ],
+      "reason": "Include the original Map contents when testing the removed field."
+    },
+    {
+      "scenario": "full/findOneAndReplace/*",
+      "paths": [
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.patch.value[*].value.a"
+      ],
+      "reason": "Include the original Map contents when testing the removed field."
+    },
+    {
+      "scenario": "*/save:existing/*",
+      "paths": [
+        "$.history[*].patch[*]",
+        "$.history[*].patch[*].op",
+        "$.history[*].patch[*].path",
+        "$.history[*].patch[*].value",
+        "$.events[*].payload.patch.value[*]",
+        "$.events[*].payload.patch.value[*].op",
+        "$.events[*].payload.patch.value[*].path",
+        "$.events[*].payload.patch.value[*].value"
+      ],
+      "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
+    },
+    {
+      "scenario": "*/save:unchanged/*",
+      "paths": [
+        "$.history[*].patch[*]",
+        "$.history[*].patch[*].op",
+        "$.history[*].patch[*].path",
+        "$.history[*].patch[*].value",
+        "$.events[*].payload.patch.value[*]",
+        "$.events[*].payload.patch.value[*].op",
+        "$.events[*].payload.patch.value[*].path",
+        "$.events[*].payload.patch.value[*].value"
+      ],
+      "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
+    },
+    {
+      "scenario": "*/save:repeated/*",
+      "paths": [
+        "$.history[*].patch[*]",
+        "$.history[*].patch[*].op",
+        "$.history[*].patch[*].path",
+        "$.history[*].patch[*].value",
+        "$.events[*].payload.patch.value[*]",
+        "$.events[*].payload.patch.value[*].op",
+        "$.events[*].payload.patch.value[*].path",
+        "$.events[*].payload.patch.value[*].value"
+      ],
+      "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
+    },
+    {
+      "scenario": "*/save:populated/*",
+      "paths": [
+        "$.history[*].patch[*]",
+        "$.history[*].patch[*].op",
+        "$.history[*].patch[*].path",
+        "$.history[*].patch[*].value",
+        "$.events[*].payload.patch.value[*]",
+        "$.events[*].payload.patch.value[*].op",
+        "$.events[*].payload.patch.value[*].path",
+        "$.events[*].payload.patch.value[*].value"
+      ],
+      "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
+    },
+    {
+      "scenario": "*/save:subdocument-array/*",
+      "paths": [
+        "$.history[*].patch[*]",
+        "$.history[*].patch[*].op",
+        "$.history[*].patch[*].path",
+        "$.history[*].patch[*].value",
+        "$.events[*].payload.patch.value[*]",
+        "$.events[*].payload.patch.value[*].op",
+        "$.events[*].payload.patch.value[*].path",
+        "$.events[*].payload.patch.value[*].value"
+      ],
+      "reason": "Omit spurious Map removals from save patches. Remaining operations shift indices."
     }
   ]
 }
