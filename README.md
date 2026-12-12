@@ -216,7 +216,15 @@ Deploy the index and upgrade all writers before relying on uniqueness. On a coll
 
 ## Transactions
 
-The plugin reads documents and writes patch history outside the caller's transaction, so an aborted transaction keeps the history entries of the changes it attempted, and a document created earlier in the same transaction is not seen by the plugin. With `transactionAsyncLocalStorage` (mongoose 7.8 and later 7.x, and 8.4 and later), mongoose applies the transaction's session to the plugin's history operations, so their entries follow the transaction.
+A session supplied on the write is used for delete snapshots and update readbacks. Ordinary simulated updates can still read outside that session. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
+
+Events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
+
+## Event payloads and bulk writes
+
+The `omit` option filters history and patch operations. Updated events still include the full visible `oldDoc` and `doc`, including omitted fields. Select the fields intended for the recipient before forwarding an event. Create and delete event documents use the omission list.
+
+`Model.bulkWrite()` bypasses the plugin’s individual write hooks. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
 
 ## Subscribe
 

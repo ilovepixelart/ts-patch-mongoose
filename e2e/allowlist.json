@@ -42,6 +42,388 @@
       "scenario": "history/indexes",
       "paths": ["$.indexes[4]"],
       "reason": "The unique_update_version index protects new update rows against competing version allocations."
+    },
+    {
+      "scenario": "full/updateOne:addToSet-each-duplicates/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:addToSet-missing/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:addToSet-null/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:addToSet-object/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:currentDate-date-type/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:currentDate-timestamp/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:currentDate-undefined-spec/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:max-equal-other-type/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:max-higher/*",
+      "paths": [
+        "$.history[0].patch[*]",
+        "$.history[0].patch[*].path",
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.oldDoc.value.extra.a",
+        "$.events[0].payload.oldDoc.value.extra.new",
+        "$.events[0].payload.doc.value",
+        "$.events[0].payload.patch.value[*]",
+        "$.events[0].payload.patch.value[*].path",
+        "$.events[0].payload.patch.value[*].value",
+        "$.getterCalls[*].arg.value"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:min+max-missing/*",
+      "paths": [
+        "$.history[0].patch[*]",
+        "$.history[0].patch[*].path",
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.oldDoc.value.extra.a",
+        "$.events[0].payload.oldDoc.value.extra.new",
+        "$.events[0].payload.doc.value",
+        "$.events[0].payload.patch.value[*]",
+        "$.events[0].payload.patch.value[*].path",
+        "$.events[0].payload.patch.value[*].value",
+        "$.getterCalls[*].arg.value"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:min+max-missing-parent/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:mul/*",
+      "paths": [
+        "$.history[0].patch[*]",
+        "$.history[0].patch[*].path",
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.oldDoc.value.extra.a",
+        "$.events[0].payload.oldDoc.value.extra.new",
+        "$.events[0].payload.doc.value",
+        "$.events[0].payload.patch.value[*]",
+        "$.events[0].payload.patch.value[*].path",
+        "$.events[0].payload.patch.value[*].value",
+        "$.getterCalls[*].arg.value"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:pull/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:push/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:push-missing/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:push-null/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:push-object/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:rename-nested/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:rename-non-string/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-array-to-object/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-escaped-keys/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-map/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Record Map entries as stored JSON fields."
+    },
+    {
+      "scenario": "full/updateOne:set-mixed-buffer/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-mixed-date/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-mixed-regexp/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-new-array-path/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-new-non-index-paths/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-new-object-path/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-null/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-object-to-array/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-shrink-array/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "full/updateOne:set-unknown-field/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Strict mode drops the unknown path. With strict disabled the hydrated event fields can change order."
+    },
+    {
+      "scenario": "nonstrict/updateOne:set-unknown-field/*",
+      "paths": ["$.events[0].payload.doc.value"],
+      "reason": "Strict mode drops the unknown path. With strict disabled the hydrated event fields can change order."
+    },
+    {
+      "scenario": "omit/updateOne:push/*",
+      "paths": ["$.history[0]", "$.events[0]"],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+    },
+    {
+      "scenario": "omit/updateOne:set-new-object-path/*",
+      "paths": ["$.history[0]", "$.events[0]"],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
     }
   ]
 }

@@ -245,13 +245,13 @@ describe('characterization: recording defects', () => {
     expect((await recorded())[0]?.patch).toEqual([{ op: 'replace', path: '/extra/count', value: 6 }])
   })
 
-  it('records the exact BSON timestamp assigned by the server',async()=>{
-    await seed({extra:{}})
-    await Item.updateOne({sku:'a'},{$currentDate:{'extra.ts':{$type:'timestamp'}}} as never)
-    const stored=await Item.collection.findOne({sku:'a'})
+  it('records the exact BSON timestamp assigned by the server', async () => {
+    await seed({ extra: { existing: true } })
+    await Item.updateOne({ sku: 'a' }, { $currentDate: { 'extra.ts': { $type: 'timestamp' } } } as never)
+    const stored = await Item.collection.findOne({ sku: 'a' })
     const timestamp = stored?.extra?.ts
     expect(timestamp).toBeInstanceOf(mongoose.mongo.Timestamp)
-    expect((await recorded())[0]?.patch).toEqual([{op:'add',path:'/extra/ts',value:JSON.parse(JSON.stringify(timestamp))}])
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'add', path: '/extra/ts', value: JSON.parse(JSON.stringify(timestamp)) }])
   })
 
   it('records a cast Map as a JSON object', async () => {
