@@ -113,6 +113,22 @@ describe('BSON values across the store, history and events', () => {
     expect(event.mock.calls[0][0].doc.price.toString()).toBe(expected)
   })
 
+  it('does not emit a creation when a date upsert disappears before fallback lookup', async () => {
+    const transient = new Schema({ at: Date })
+    const _id = new Types.ObjectId()
+    let deleted = 0
+    transient.post('findOneAndUpdate', async function () {
+      deleted = (await this.model.collection.deleteOne({ _id })).deletedCount
+    })
+    transient.plugin(patchHistoryPlugin, { eventCreated: 'bson' })
+    const Temporary = model('TransientBson', transient)
+    const result = await Temporary.findOneAndUpdate({ _id }, { $set: { at: '2025-01-02T01:02:03.457+02:00' } }, { upsert: true, returnDocument: 'before' })
+    expect(result).toBeNull()
+    expect(deleted).toBe(1)
+    expect(event).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments({ collectionId: _id })).toBe(0)
+  })
+
   it('keeps equivalent offset dates and identical bytes silent', async () => {
     const { at, bytes } = sample()
     const { _id } = await Item.create({ at, bytes })
