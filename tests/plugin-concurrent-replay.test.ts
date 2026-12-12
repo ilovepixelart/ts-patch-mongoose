@@ -14,7 +14,7 @@ describe('history replay with competing writers', () => {
   const schema = new mongoose.Schema({ n: Number })
   schema.plugin(patchHistoryPlugin, { eventUpdated: 'concurrent', onError: errors })
   let ready: () => Promise<void>
-  schema.pre('updateOne', async () => {
+  schema.pre(['updateOne', 'updateMany'], async () => {
     await ready()
   })
   const Item = mongoose.model('ConcurrentReplay', schema)
@@ -26,6 +26,59 @@ describe('history replay with competing writers', () => {
     patchEventEmitter.off('concurrent', notify)
     await db.destroy()
   })
+  const synchronizeSnapshots = (writers = 2) => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let arrivals = 0
+    ready = async () => {
+      if (++arrivals === writers) release()
+      await gate
+    }
+    return () => arrivals
+  }
+
+  it('skips a stale bulk prediction when the competing writer already set every value', async () => {
+    const ids = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()]
+    await Item.collection.insertMany(ids.map((_id) => ({ _id, n: 0 })))
+    synchronizeSnapshots()
+    const results = await Promise.all(ids.map(() => Item.updateMany({ _id: { $in: ids } }, { $set: { n: 1 } }).exec()))
+    expect(results.map((result) => result.modifiedCount).sort()).toEqual([0, 2])
+    expect(errors).not.toHaveBeenCalled()
+    expect(notify).toHaveBeenCalledTimes(2)
+    for (const id of ids) expect(await HistoryModel.countDocuments({ collectionId: id })).toBe(1)
+  })
+
+  it('replays overlapping bulk increments from fresh transactional snapshots', async () => {
+    const ids = Array.from({ length: 3 }, () => new mongoose.Types.ObjectId())
+    await Item.collection.insertMany(ids.map((_id) => ({ _id, n: 0 })))
+    synchronizeSnapshots()
+    await Promise.all(
+      [0, 1].map((index) =>
+        withPatchTransaction(mongoose.connection, async (session) => {
+          await Item.updateMany({ _id: { $in: ids.slice(index, index + 2).map(String) } }, { $inc: { n: index + 1 } }, { session })
+        }),
+      ),
+    )
+    expect(errors).not.toHaveBeenCalled()
+    expect(notify).toHaveBeenCalledTimes(4)
+    for (const [index, id] of ids.entries()) {
+      const rows = await HistoryModel.find({ collectionId: id }).sort({ version: 1 }).lean()
+      const expected = [1, 3, 2][index]
+      expect((await Item.findById(id).orFail()).n).toBe(expected)
+      expect(rows.map((row) => row.version)).toEqual(index === 1 ? [0, 1] : [0])
+      let previous = 0
+      for (const row of rows) {
+        expect(row.patch?.[0]).toEqual({ op: 'test', path: '/n', value: previous })
+        const change = row.patch?.[1]
+        if (change?.op !== 'replace' || change.path !== '/n' || typeof change.value !== 'number') throw new Error('Expected a replacement for /n')
+        previous = change.value
+      }
+      expect(previous).toBe(expected)
+    }
+  }, 30000)
+
   it('runs competing writes once each in submission order with a shared key', async () => {
     const { _id } = await Item.create({ n: 0 })
     const increments = Array.from({ length: 10 }, (_, i) => i + 1)
@@ -59,15 +112,7 @@ describe('history replay with competing writers', () => {
     async (transactional) => {
       const writers = 4
       const { _id } = await Item.create({ n: 0 })
-      let arrivals = 0
-      let release!: () => void
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      ready = async () => {
-        if (++arrivals === writers) release()
-        await gate
-      }
+      const arrivals = synchronizeSnapshots(writers)
       await Promise.all(
         Array.from({ length: writers }, async () => {
           const write = async (session?: mongoose.ClientSession) => {
@@ -89,7 +134,7 @@ describe('history replay with competing writers', () => {
         expect(rows.map((row) => row.patch?.[0])).toEqual(Array.from({ length: writers }, () => ({ op: 'test', path: '/n', value: 0 })))
         return
       }
-      expect(arrivals).toBeGreaterThan(writers)
+      expect(arrivals()).toBeGreaterThan(writers)
       let n = 0
       for (const row of rows) {
         expect(row.patch).toStrictEqual([

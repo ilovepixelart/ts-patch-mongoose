@@ -87,6 +87,7 @@ describe('collection-scoped update versions', () => {
     const insert = vi.spyOn(HistoryModel, 'insertMany').mockRejectedValue(Object.assign(new Error(), { writeErrors }))
     await A.updateMany({}, { $inc: { n: 1 } })
     expect(insert).toHaveBeenCalledTimes(16)
+    expect(delay).toHaveBeenCalledTimes(14)
     expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 11000, collectionId: (insert.mock.calls[0][0] as { collectionId: Types.ObjectId }[])[0].collectionId }))
     expect(notify).toHaveBeenCalledTimes(2)
     expect(metadata).toHaveBeenCalledTimes(2)
@@ -132,6 +133,28 @@ describe('collection-scoped update versions', () => {
     expect(batches).toHaveBeenCalledTimes(2)
     expect(batches.mock.calls[1]?.[0]).toHaveLength(2)
   })
+  it('preserves both rows per bulk writer when all first attempts race', async () => {
+    const writers = 50
+    const insert = HistoryModel.insertMany.bind(HistoryModel)
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let arrivals = 0
+    const batches = vi.spyOn(HistoryModel, 'insertMany').mockImplementation((async (...args: Parameters<typeof insert>) => {
+      if (++arrivals === writers) release()
+      await ready
+      return insert(...args)
+    }) as never)
+    await Promise.all(Array.from({ length: writers }, () => A.updateMany({}, { $inc: { n: 1 } }).exec()))
+    expect(await A.countDocuments({ n: writers })).toBe(ids.length)
+    expect(onError).not.toHaveBeenCalled()
+    for (const id of ids) expect(await versions(A.collection.name, id)).toEqual(Array.from({ length: writers }, (_, i) => i))
+    expect(batches.mock.calls.length).toBeLessThanOrEqual(2 * writers)
+    expect(notify).toHaveBeenCalledTimes(writers * ids.length)
+    expect(metadata).toHaveBeenCalledTimes(writers * ids.length)
+  }, 30000)
+
   it('keeps one history row per writer when the same version loses a burst of races', async () => {
     const writers = 50
     const create = HistoryModel.create.bind(HistoryModel)

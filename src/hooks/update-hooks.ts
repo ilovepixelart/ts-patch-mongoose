@@ -338,7 +338,9 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
         const targets = id === undefined ? filteredOriginals : filteredOriginals.filter((doc) => String(doc._id) === String(id))
         await recordFiltered<T>(this, opts, targets)
       }
-      if (pendingUpdates) {
+      // A competing writer may have already applied the entire batch.
+      // A positive count alone cannot identify which candidates changed.
+      if (pendingUpdates && (this.op !== 'updateMany' || modified)) {
         let targets = pendingUpdates
         if (id !== undefined) targets = pendingUpdates.filter(({ original }) => String(original._id) === String(id))
         else if (single && pendingUpdates.length > 1) targets = modified ? await verifySingle<T>(this, pendingUpdates) : []

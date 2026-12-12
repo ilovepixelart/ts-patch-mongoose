@@ -75,6 +75,30 @@ try {
       if (round >= 0) ms.push(time.ms)
       if (round === 4) console.log(JSON.stringify({ conflicts: 100, commands, medianMs: median(ms) }))
     }
+
+    // Measure retry amplification separately from snapshot replay correctness.
+    const writers = 50
+    const documents = 12
+    const durations = []
+    const commandCounts = []
+    for (let round = -1; round < 5; round++) {
+      await Promise.all([Item.collection.deleteMany({}), History.collection.deleteMany({})])
+      await Item.collection.insertMany(Array.from({ length: documents }, () => ({ n: 0 })))
+      events = 0
+      const time = await meter.during(() => Promise.all(Array.from({ length: writers }, () => Item.updateMany({}, { $inc: { n: 1 } }).exec())))
+      assert.equal(await Item.countDocuments({ n: writers }), documents)
+      assert.equal(events, writers * documents)
+      assert.equal(errors.length, 0)
+      const rows = await History.aggregate([{ $sort: { version: 1 } }, { $group: { _id: '$collectionId', versions: { $push: '$version' } } }])
+      assert.equal(rows.length, documents)
+      const expected = Array.from({ length: writers }, (_, i) => i)
+      for (const row of rows) assert.deepEqual(row.versions, expected)
+      if (round >= 0) {
+        durations.push(time.ms)
+        commandCounts.push(Object.values(time.counts).reduce((n, c) => n + c, 0))
+      }
+    }
+    console.log(JSON.stringify({ bulkWriters: writers, documents, medianMs: median(durations), medianCommands: median(commandCounts) }))
   }
 } finally {
   await mongoose.disconnect()
