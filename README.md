@@ -171,6 +171,12 @@ const Book = model('Book', BookSchema)
 export default Book
 ```
 
+## Delete targets and cascades
+
+The plugin reads matching documents on the primary before deletion. It uses the query’s collation, hint and session, and honors the sort on `findOneAndDelete`. A return projection does not limit the fields passed to `preDelete`. Throwing from this hook stops the delete.
+
+Concurrent writes can change the target after the hook runs. The plugin skips history and events for a missing result or a mismatched deletion count. If a different ID comes back, it uses the returned document when unprojected and skips a projected replacement. An excluded ID or an unchanged count can hide a substitution. These checks cannot undo work already performed by the hook. For atomic cascades, use a transaction and pass the same session to the parent delete and all writes inside the hook.
+
 ## Single-document update targets
 
 For find-and-modify operations the plugin uses the returned ID to select the original snapshot. When a single write matches several candidates and returns no ID, the plugin checks the stored values against the candidate changes. This can require additional reads. If competing writers leave several plausible targets, the plugin skips recording the ambiguous change. Prefer a unique filter for reliable attribution.

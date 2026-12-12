@@ -155,12 +155,12 @@ describe('characterization: recording defects', () => {
     expect(await HistoryModel.countDocuments({ modelName: 'DefectItem' })).toBe(3)
   })
 
-  it('characterization: a sorted findOneAndDelete records and hands preDelete the first match, not the document it deletes', async () => {
+  it('sorted findOneAndDelete hands the deleted target to preDelete and records it', async () => {
     await seed()
     const deleted = await Item.findOneAndDelete({}, { sort: { sku: -1 } })
     expect(deleted?.sku).toBe('c')
-    expect(predeleted).toEqual([['a']])
-    expect((await recorded()).map((r) => r.sku)).toEqual(['a'])
+    expect(predeleted).toEqual([['c']])
+    expect((await recorded()).map((r) => r.sku)).toEqual(['c'])
   })
 
   // Each update reads the last version, then writes its entry; holding each write until both updates
