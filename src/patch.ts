@@ -1,8 +1,9 @@
 import em from './em'
-import { chunk, isEmpty, isFunction } from './helpers'
+import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
 import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
+import { eventQueue } from './transaction'
 
 import type { HydratedDocument, MongooseError, Types } from 'mongoose'
 import type { History, Metadata, PatchContext, PatchEvent, PluginOptions, User } from './types'
@@ -63,11 +64,19 @@ export const getData = async <T>(opts: PluginOptions<T>, doc?: HydratedDocument<
 
 export const emitEvent = <T>(context: PatchContext<T>, event: string | undefined, data: PatchEvent<T>): void => {
   if (event && !context.ignoreEvent) {
-    try {
-      em.emit(event, data)
-    } catch {
-      // Listener errors must not crash patch history recording
-    }
+    const queue = eventQueue()
+    if (queue) {
+      const snapshot = cloneDeep(data)
+      queue.push(() => deliverEvent(event, snapshot))
+    } else deliverEvent(event, data)
+  }
+}
+
+const deliverEvent = <T>(event: string, data: PatchEvent<T>): void => {
+  try {
+    em.emit(event, data)
+  } catch {
+    // Listener errors must not crash patch history recording
   }
 }
 
@@ -85,7 +94,8 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
 
     for (const doc of batch) {
       const omitted = getObjectOmit(opts, doc)
-      emitEvent(context, event, { [key]: omitted })
+      const visible = opts.eventOmit?.length && event && !context.ignoreEvent ? omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit) : omitted
+      emitEvent(context, event, { [key]: visible })
 
       if (history) {
         const [user, reason, metadata] = await getData(opts, doc)
@@ -162,7 +172,15 @@ const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>
     original = context.eventSnapshot(original)
     current = context.eventSnapshot(current)
   }
-  emitEvent(context, opts.eventUpdated, { oldDoc: original, doc: current, patch })
+  if (opts.eventOmit?.length && opts.eventUpdated && !context.ignoreEvent) {
+    // Recompute after filtering so test values and whole-object changes cannot expose hidden fields.
+    const oldDoc = omit(originalObject, opts.eventOmit)
+    const doc = omit(currentObject, opts.eventOmit)
+    const visible = jsonPatchCompare(oldDoc, doc, true)
+    if (visible.length) emitEvent(context, opts.eventUpdated, { oldDoc: oldDoc as HydratedDocument<T>, doc: doc as HydratedDocument<T>, patch: visible })
+  } else {
+    emitEvent(context, opts.eventUpdated, { oldDoc: original, doc: current, patch })
+  }
   if (!isPatchHistoryEnabled(opts, context)) return
 
   const collectionId = original._id as Types.ObjectId

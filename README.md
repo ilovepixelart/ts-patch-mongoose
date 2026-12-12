@@ -224,13 +224,28 @@ Deploy the index and upgrade all writers before relying on uniqueness. On a coll
 
 A session supplied on the write is used for delete snapshots and update readbacks. Ordinary simulated updates can still read outside that session. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
 
-Events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
+By default, events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
+
+Use `withPatchTransaction` for in-process delivery after a successful commit. It runs `connection.transaction()`, returns the callback result and buffers events in callback order. An aborted attempt discards its events. A driver retry gets a fresh queue.
+
+```ts
+import { withPatchTransaction } from 'ts-patch-mongoose'
+
+await withPatchTransaction(mongoose.connection, async (session) => {
+  await Book.updateOne({ _id: bookId }, { $set: { title } }, { session })
+})
+```
+
+The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. The helper leaves history persistence unchanged. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
+
 
 ## Event payloads and bulk writes
 
 The `omit` option filters history and patch operations. Updated events still include the full visible `oldDoc` and `doc`, including omitted fields. Select the fields intended for the recipient before forwarding an event. Create and delete event documents use the omission list.
 
-`Model.bulkWrite()` bypasses the plugin’s individual write hooks. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
+Set `eventOmit: ['details.token', 'tags.private']` to filter event data separately. With a nonempty list, all event documents are plain JSON snapshots filtered by both `omit` and `eventOmit`. Dates, ObjectIds and BigInts become strings. Updated events compare the filtered snapshots, including values in JSON Patch tests and array operations. Changes invisible after filtering produce no updated event. History and metadata callbacks still see their usual inputs. Paths refer to serialized field names, so include any aliases introduced by your transforms.
+
+`Model.bulkWrite()` bypasses the plugin’s individual write hooks. A bulk operation can change one document twice and restore its original value, leaving no difference to record from snapshots. An unordered failure can also leave successful writes behind. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
 
 ## Subscribe
 
