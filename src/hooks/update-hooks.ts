@@ -3,7 +3,7 @@ import { cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptio
 import { createPatch, updatePatch } from '../patch'
 import { isMongoose6 } from '../version'
 
-import type { HydratedDocument, Model, MongooseQueryMiddleware, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
+import type { HydratedDocument, Model, MongooseQueryMiddleware, QueryOptions, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
 import type { HookContext, PluginOptions } from '../types'
 
 const updateMethods = ['update', 'updateOne', 'replaceOne', 'updateMany', 'findOneAndUpdate', 'findOneAndReplace', 'findByIdAndUpdate']
@@ -79,7 +79,7 @@ const insertedId = (result: unknown): unknown => {
 
 // Without a reported _id, the filter finds the inserted document first: nothing matched it before the
 // upsert. The values the update sets come after, newest _id first.
-const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>, updateQuery: UpdateWithAggregationPipeline | UpdateQuery<T> | null): Promise<HydratedDocument<T> | null> => {
+const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>, updateQuery: UpdateWithAggregationPipeline | UpdateQuery<T> | null, options: Pick<QueryOptions, 'collation'>): Promise<HydratedDocument<T> | null> => {
   const { update, commands } = splitUpdateAndCommands(updateQuery)
   const simulated = assignUpdate(model.hydrate({}), update, commands) as unknown as Record<string, unknown>
   const simulatedFilter = Object.fromEntries(Object.entries(simulated).filter(([, v]) => v !== undefined))
@@ -87,7 +87,7 @@ const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>,
   for (const query of [filter, update, simulatedFilter]) {
     if (isEmpty(query)) continue
     const found = await model
-      .findOne(query as never)
+      .findOne(query as never, null, options)
       .sort({ _id: -1 })
       .lean()
       .exec()
@@ -103,12 +103,13 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const model = this.model as Model<T>
     const filter = this.getFilter()
+    const readOptions = options.collation ? { collation: options.collation } : {}
 
     this._context = {
       op: this.op,
       modelName: opts.modelName ?? model.modelName,
       collectionName: opts.collectionName ?? model.collection.collectionName,
-      isNew: Boolean(options.upsert) && (await model.countDocuments(filter).exec()) === 0,
+      isNew: Boolean(options.upsert) && (await model.countDocuments(filter).setOptions(readOptions).exec()) === 0,
       ignoreEvent: options.ignoreEvent as boolean,
       ignorePatchHistory: options.ignorePatchHistory as boolean,
     }
@@ -116,7 +117,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const updateQuery = this.getUpdate()
     const { update, commands } = splitUpdateAndCommands(updateQuery)
 
-    const cursor = model.find(filter).cursor()
+    const cursor = model.find(filter).setOptions(readOptions).cursor()
     await cursor.eachAsync((doc: HydratedDocument<T>) => {
       const origDoc = doc.toObject(toObjectOptions) as HydratedDocument<T>
       const updated = replaceMethods.has(this.op ?? '') ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
@@ -141,7 +142,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const model = this.model as Model<T>
     const id = insertedId(result)
     if (id === null) return
-    const current = id === undefined ? await findInserted(model, this.getFilter(), this.getUpdate()) : ((await model.findById(id).lean().exec()) as HydratedDocument<T> | null)
+    const current = id === undefined ? await findInserted(model, this.getFilter(), this.getUpdate(), options.collation ? { collation: options.collation } : {}) : ((await model.findById(id).lean().exec()) as HydratedDocument<T> | null)
 
     if (current) {
       this._context.createdDocs = [current] as HydratedDocument<T>[]
