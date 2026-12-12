@@ -125,6 +125,17 @@ describe('mixed delete cascades', () => {
     expect(await HistoryModel.countDocuments()).toBe(0)
   })
 
+  it('releases a cascade-only snapshot after awaiting the nested delete', async () => {
+    await seed(10, 1)
+    const query = Freight.deleteMany({ purchase: 10 })
+    await query.exec()
+    expect(removeSales).toHaveBeenCalledOnce()
+    expect(await Sale.countDocuments()).toBe(0)
+    expect(query).not.toHaveProperty('_context.deletedDocs')
+    expect(jobs).toEqual([])
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
   it('honors a rejected internal find even when history and events are disabled', async () => {
     await Guarded.collection.insertOne({ key: 1 })
     const failure = new Error('read blocked')
