@@ -236,7 +236,7 @@ db.history.createIndex(
 )
 ```
 
-Deploy the index and upgrade all writers before relying on uniqueness. On a collision the plugin looks up the winning version and retries the affected row without repeating events or metadata callbacks. A single insert has a limit of 16 attempts. Persistent conflicts reach `onError`. Concurrent writes can still observe the same original document, so distinct versions alone cannot guarantee replay in database commit order. For replay under contention, wrap each competing write in its own `withPatchTransaction` call and pass its session to the write. MongoDB can then retry conflicting transactions from a fresh snapshot. Keep the callback safe to repeat.
+Deploy the index and upgrade all writers before relying on uniqueness. On a collision the plugin looks up the winning version and retries the affected row without repeating events or metadata callbacks. After a collision, single-row retries for the same collection and document run one at a time within the plugin instance. Other processes and bulk writes can still compete for the same version. A single insert has a limit of 16 attempts. Persistent conflicts reach `onError`. Concurrent writes can still observe the same original document, so distinct versions alone cannot guarantee replay in database commit order. For replay under contention, wrap each competing write in its own `withPatchTransaction` call and pass its session to the write. MongoDB can then retry conflicting transactions from a fresh snapshot. Keep the callback safe to repeat.
 
 ## Transactions
 

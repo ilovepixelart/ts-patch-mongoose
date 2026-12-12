@@ -150,10 +150,31 @@ function versionConflict(code?: number, message?: string) {
   return code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
 }
 
+// Only losers of a version race wait. Give each local retry a fresh read and
+// insert before the next one starts. Other processes still race on the index.
+const retryTails = new Map<string, Promise<void>>()
+const retryInOrder = async (row: UpdateRow, retry: () => Promise<void>): Promise<void> => {
+  const key = JSON.stringify([row.collectionName, row.collectionId])
+  const previous = retryTails.get(key)
+  let release!: () => void
+  const tail = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  retryTails.set(key, tail)
+  try {
+    await previous
+    await retry()
+  } finally {
+    if (retryTails.get(key) === tail) retryTails.delete(key)
+    release()
+  }
+}
+
 // Re-read the winning version without repeating metadata callbacks or events.
 // Never retry an unknown write outcome or an unrelated unique constraint.
-const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Promise<void> => {
-  for (let attempt = 0; ; attempt++) {
+const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, start = 0): Promise<void> => {
+  for (let attempt = start; ; attempt++) {
+    if (attempt) row.version = await nextVersion(row.collectionName, row.collectionId)
     try {
       const options = historyOptions()
       if (options.session) await HistoryModel.create([row], options)
@@ -165,7 +186,7 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Pr
         reportWriteFailure(error, onError)
         return
       }
-      row.version = await nextVersion(row.collectionName, row.collectionId)
+      if (!attempt) return retryInOrder(row, () => insertUpdate(row, onError, 1))
     }
   }
 }
