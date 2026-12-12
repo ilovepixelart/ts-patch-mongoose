@@ -22,7 +22,7 @@ const CONFIGS: Cfg[] = [
   { history: false, events: false },
 ]
 // Omitting three of four fields with _id leaves documents with no fields often enough to reach the
-// rule that an update whose omitted document is empty records nothing.
+// boundary between empty snapshots and visible fields.
 const OMITS: Omit[] = [
   { keys: [], id: false },
   { keys: ['f1'], id: false },
@@ -94,9 +94,7 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
     ])
   })
 
-  // Characterization: with _id omitted, an update from a document whose fields are all omitted records
-  // nothing, so the field it adds is in no history entry and replaying the history misses it.
-  it('characterization: with _id omitted, an update from a document with only omitted fields records nothing', async () => {
+  it('tracks the first visible field and its removal while omitted-only edits remain silent', async () => {
     const found = models.find(({ cfg, omit }) => cfg.history && cfg.events && omit.id)
     if (!found) throw new Error('no configuration omits _id with history and events on')
     const { M, name } = found
@@ -108,9 +106,20 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
     const stored = await M.collection.findOne({ _id: oid(1) })
     const entries = await history().find({ modelName: name }).toArray()
     expect([stored?.f0, stored?.f3]).toEqual([0, 3])
-    // The create entry's document is empty, so none is stored.
-    expect(entries.map((h) => [h.op, h.doc])).toEqual([['create', undefined]])
-    expect(seen.map((e) => e.kind)).toEqual(['ECreated'])
+    expect(entries).toHaveLength(2)
+    expect(entries[1]).toMatchObject({ op: 'updateOne', patch: [{ op: 'add', path: '/f3', value: 3 }] })
+    await M.updateOne({ _id: oid(1) }, { $unset: { f3: 1 } })
+    await M.updateOne({ _id: oid(1) }, { $set: { f0: 9 } })
+    const rows = await history().find({ modelName: name }).sort({ _id: 1 }).toArray()
+    expect(rows).toHaveLength(3)
+    expect(rows[2]).toMatchObject({
+      op: 'updateOne',
+      patch: [
+        { op: 'test', path: '/f3', value: 3 },
+        { op: 'remove', path: '/f3' },
+      ],
+    })
+    expect(seen.map((e) => e.kind)).toEqual(['ECreated', 'EUpdated', 'EUpdated'])
   })
 
   it('an inserting upsert records the inserted document, not an existing one with the same values', async () => {

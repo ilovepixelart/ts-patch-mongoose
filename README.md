@@ -185,7 +185,7 @@ Concurrent writes can change the target after the hook runs. The plugin skips hi
 
 ## Field visibility in updates
 
-If `omit` removes every field from either snapshot, the plugin skips update history and the updated event. Keep `_id` visible to track transitions to or from an otherwise empty document.
+Adding the first visible field or removing the last one produces a patch even when `omit` includes `_id`. Changes confined to omitted fields produce no history or update event. Use `eventOmit` to redact event snapshots separately.
 
 ## Updates evaluated by MongoDB
 

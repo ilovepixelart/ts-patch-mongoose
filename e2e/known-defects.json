@@ -30,24 +30,6 @@
       "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
     },
     {
-      "oracle": "recorded",
-      "scenario": "omit-all-but-new/updateOne:inc-missing/*",
-      "paths": ["$.score"],
-      "reason": "An update from a document whose fields are all omitted records nothing: the plugin skips an update whose omitted original is empty"
-    },
-    {
-      "oracle": "recorded",
-      "scenario": "omit-all-but-new/updateOne:rename-visible/*",
-      "paths": ["$.note"],
-      "reason": "An update from a document whose fields are all omitted records nothing: the plugin skips an update whose omitted original is empty"
-    },
-    {
-      "oracle": "recorded",
-      "scenario": "omit-all-but-secret/updateOne:operators/*",
-      "paths": ["$.secret"],
-      "reason": "An update that leaves the omitted document empty records nothing: the plugin skips an update whose omitted result is empty"
-    },
-    {
       "oracle": "replay",
       "scenario": "*/findOneAndReplace/*",
       "mongoose": 6,
@@ -74,24 +56,6 @@
       "mongoose": 7,
       "paths": ["$state**"],
       "reason": "On mongoose 7 a document's deleteOne() inside a transaction async local storage rolls back deletes the document anyway"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "omit-all-but-new/updateOne:inc-missing/*",
-      "paths": ["$history"],
-      "reason": "An update from a document whose fields are all omitted records nothing: the plugin skips an update whose omitted original is empty"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "omit-all-but-new/updateOne:rename-visible/*",
-      "paths": ["$history"],
-      "reason": "An update from a document whose fields are all omitted records nothing: the plugin skips an update whose omitted original is empty"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "omit-all-but-secret/updateOne:operators/*",
-      "paths": ["$history"],
-      "reason": "An update that leaves the omitted document empty records nothing: the plugin skips an update whose omitted result is empty"
     },
     {
       "oracle": "updated-doc",

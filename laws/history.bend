@@ -169,11 +169,11 @@ def is_nil(d: +List<P.Entry>) -> Bool:
     case Con{e, t}:
       False{}
 
-# An update records nothing when _id is omitted and the omitted old or new document is empty.
+# An update records nothing when _id is omitted and both filtered documents are empty.
 def blank(o: Omit, +old: +List<P.Entry>, +doc: +List<P.Entry>) -> Bool:
   match o:
     case Omit{+keys, id}:
-      Bool.and(id, Bool.or(is_nil(strip(keys, old)), is_nil(strip(keys, doc))))
+      Bool.and(id, Bool.and(is_nil(strip(keys, old)), is_nil(strip(keys, doc))))
 
 # ---- commands ----
 

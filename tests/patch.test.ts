@@ -158,13 +158,19 @@ describe('patch tests', () => {
   })
 
   describe('updatePatch', () => {
-    it.each([true, false])('skips an empty visible snapshot (adding=%s)', async (adding) => {
+    it.each([true, false])('emits a patch across an empty visible snapshot (adding=%s)', async (adding) => {
       const doc = await UserModel.create({ name: 'John', role: 'user' })
       const empty = { _id: doc._id } as HydratedDocument<User>
       const visible = { _id: doc._id, name: 'John' } as HydratedDocument<User>
       vi.clearAllMocks()
       await updatePatch<User>({ eventUpdated: 'changed', omit: ['_id'], patchHistoryDisabled: true }, { op: 'updateOne', modelName: 'User', collectionName: 'users' }, adding ? visible : empty, adding ? empty : visible)
-      expect(em.emit).not.toHaveBeenCalled()
+      const patch = adding
+        ? [{ op: 'add', path: '/name', value: 'John' }]
+        : [
+            { op: 'test', path: '/name', value: 'John' },
+            { op: 'remove', path: '/name' },
+          ]
+      expect(em.emit).toHaveBeenCalledWith('changed', { oldDoc: adding ? empty : visible, doc: adding ? visible : empty, patch })
     })
 
     it('does not emit when no update event is configured', async () => {
