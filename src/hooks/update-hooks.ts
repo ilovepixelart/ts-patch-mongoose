@@ -116,11 +116,13 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const updateQuery = this.getUpdate()
     const { update, commands } = splitUpdateAndCommands(updateQuery)
 
+    const pending: { original: HydratedDocument<T>; updated: HydratedDocument<T> }[] = []
+    this._context.pendingUpdates = pending
     const cursor = model.find(filter).cursor()
-    await cursor.eachAsync(async (doc: HydratedDocument<T>) => {
+    await cursor.eachAsync((doc: HydratedDocument<T>) => {
       const origDoc = doc.toObject(toObjectOptions) as HydratedDocument<T>
       const updated = replaceMethods.has(this.op ?? '') ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
-      await updatePatch(opts, this._context, updated, origDoc)
+      pending.push({ original: origDoc, updated })
     })
   })
 
@@ -128,6 +130,12 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const options = this.getOptions()
     if (isHookIgnored(options)) return
     if (!this._context) return
+
+    const { pendingUpdates } = this._context
+    delete this._context.pendingUpdates
+    for (const { original, updated } of pendingUpdates ?? []) {
+      await updatePatch(opts, this._context, updated, original)
+    }
 
     if (!this._context.isNew) return
 

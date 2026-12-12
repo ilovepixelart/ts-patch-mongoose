@@ -4,7 +4,7 @@ const { hasPath } = require('./gates.cjs')
 
 // Each update operator the plugin replays to predict the updated document, with the edge cases of
 // its replay: missing path, missing parent, scalar or null parent, wrong value or argument type.
-// Updates the server rejects are kept: the plugin records them before the server runs the update.
+// Rejected updates exercise the error path and should produce no history or events.
 // Fixture 1: n 1, tags ['t1'], labels ['l1', 'l2'], meta { color 'red', size 1 }, secret 's1',
 // extra { a 1, nul null, list ['x', 'y'], empty [], obj { k 'v' }, 'sl/ash' 1, 'ti~lde' 2 }, and
 // no score, note, at or items. Targets are fields the `full` profile does not omit.

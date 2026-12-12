@@ -69,18 +69,6 @@
     },
     {
       "oracle": "updated-doc",
-      "scenario": "*/updateOne:unset-then-min/*",
-      "paths": ["$.labels[*]"],
-      "reason": "The updated event's doc applies $min and $max to an array element after $unset differently from MongoDB"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:unset-then-max/*",
-      "paths": ["$.labels[*]"],
-      "reason": "The updated event's doc applies $min and $max to an array element after $unset differently from MongoDB"
-    },
-    {
-      "oracle": "updated-doc",
       "scenario": "*/updateOne:subdocument-push/*",
       "paths": ["$.items[*]._id"],
       "reason": "A subdocument pushed by an update lacks in the updated event's doc the _id the write gives it"
@@ -454,18 +442,6 @@
       "scenario": "*/updateOne:subdocument-push/*",
       "paths": ["$.items[*]._id"],
       "reason": "A subdocument pushed by an update lacks in the patch the _id the write gives it"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:unset-then-min/*",
-      "paths": ["$.labels[*]"],
-      "reason": "The patch applies $min and $max to an array element after $unset differently from MongoDB"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:unset-then-max/*",
-      "paths": ["$.labels[*]"],
-      "reason": "The patch applies $min and $max to an array element after $unset differently from MongoDB"
     },
     {
       "oracle": "updated-doc",
