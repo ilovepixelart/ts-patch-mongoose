@@ -108,7 +108,8 @@ const matchedUpdate = (op: string, options: QueryOptions, result: unknown): bool
 
 type Updates<T> = NonNullable<HookContext<T>['_context']['pendingUpdates']>
 
-const isSingle = (op: string, options: QueryOptions) => op !== 'updateMany' && !(op === 'update' && options.multi)
+// Mongoose 6's driver delegates the legacy collection.update() to updateMany().
+const isSingle = (op: string) => op !== 'updateMany' && op !== 'update'
 
 const returnedId = (op: string, options: QueryOptions, result: unknown): unknown => {
   if (!op.startsWith('find')) return
@@ -149,7 +150,7 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
   for (const fields of Object.values(query.getUpdate() as Record<string, object>)) {
     for (const path of Object.keys(fields)) roots.add(path.split('.', 1)[0] as string)
   }
-  const single = isSingle(query.op, query.getOptions())
+  const single = isSingle(query.op)
   const candidates: Updates<T> = []
   for (const batch of chunk(originals, 500)) {
     const ids = batch.map((doc) => doc._id)
@@ -225,7 +226,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     delete this._context.filteredOriginals
     delete this._context.pendingUpdates
     if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
-      const single = isSingle(this.op, options)
+      const single = isSingle(this.op)
       const id = returnedId(this.op, options, result)
       const modified = this.op.startsWith('find') || (result as { modifiedCount?: number }).modifiedCount !== 0
       if (filteredOriginals && modified) {
