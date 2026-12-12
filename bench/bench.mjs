@@ -10,6 +10,7 @@
 //   npm run bench                 measure, print the tables, fail on a count above the baseline
 //   npm run bench:write           regenerate bench/baseline.json from this run
 //   BENCH_BASELINE=<file>         read or write that file instead of bench/baseline.json
+import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -98,6 +99,13 @@ const main = async () => {
       const without = plain.get(`${plainKey}/${operation.name}/${size}`) ?? (await measure(`${label} plain`, models.plain, cell))
       plain.set(`${plainKey}/${operation.name}/${size}`, without)
       const withPlugin = await measure(label, models[profile.name], cell)
+      if (profile.transaction && operation.name === 'upsert insert') {
+        const stored = await models[profile.name].collection.distinct('_id')
+        const recorded = await history.distinct('collectionId')
+        assert.equal(stored.length, size)
+        assert.equal(await history.countDocuments(), size)
+        assert.deepEqual(recorded.map(String).sort(), stored.map(String).sort())
+      }
       rows.push({ profile: profile.name, operation: operation.name, size, without, with: withPlugin })
     }
 

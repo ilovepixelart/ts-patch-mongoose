@@ -1446,6 +1446,7 @@
       "with": {
         "aggregate": 100,
         "find": 200,
+        "insert": 100,
         "update": 100
       }
     },
