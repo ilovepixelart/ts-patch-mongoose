@@ -130,6 +130,7 @@ const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Prom
     const ids = batch.map(({ original }) => original._id)
     const docs = await model
       .find({ _id: { $in: ids } } as never)
+      .batchSize(ids.length + 1)
       .read('primary')
       .setOptions(sessionOptions(query.getOptions()))
       .exec()
@@ -219,6 +220,7 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
     const ids = batch.map((doc) => doc._id)
     const current = await model
       .find({ _id: { $in: ids } } as never)
+      .batchSize(ids.length + 1)
       .read('primary')
       .setOptions(sessionOptions(query.getOptions()))
       .lean()

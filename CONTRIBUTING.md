@@ -108,6 +108,8 @@ Only the command counts are gated: they do not depend on the machine. A run fail
 
 After building, run `npm run bench:arrays` to check array events and patches against MongoDB for 1 and 100 documents. Use `npm run bench:arrays -- --large` to sample peak heap growth for 1,000 and 5,000 documents with 2 KiB payloads. The benchmark samples the Node.js heap every millisecond, so short peaks can be missed. It reports elapsed time, heap growth and command counts. CI enforces command budgets and checks the recorded values. To measure the previous behavior, pass `--build /path/to/4.1.3/dist/index.cjs --legacy`.
 
+Run `node bench/version-writers.mjs` after building to check parallel writers and a forced collision between two 100-document updates. CI allows ten commands for the collision, including the competing write and one batched retry. Use `--build /path/to/dist/index.cjs` to measure a comparison build without applying that budget.
+
 Build the working tree with `npm run build`, then run `npm run --silent bench:audit -- --contention > audit-results.json`. To measure a release, pass `--build /path/to/package/dist/index.cjs` to the same command. Extract the package under this project so both builds resolve the same Mongoose installation. Use `--rounds 30` to change the measured sample count. Run builds sequentially in alternating order on an idle machine.
 
 Run `npm run test:audit:claims` after building to check database state, history and events on the same operations. These tests describe the observed behavior, including known defects. A fix updates the corresponding assertion and measures the affected operation before and after.

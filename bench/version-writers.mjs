@@ -50,6 +50,32 @@ try {
     }
     console.log(JSON.stringify({ writers, documents, duplicates, updates: writers * ms.length, medianMs: median(ms), medianCommands: median(commands) }))
   }
+  // Place a second writer between version lookup and insertion, forcing all 100 conflicts.
+  if (!values.legacy) {
+    const ms = []
+    for (let round = -1; round < 5; round++) {
+      await Promise.all([Item.collection.deleteMany({}), History.collection.deleteMany({})])
+      await Item.collection.insertMany(Array.from({ length: 100 }, () => ({ n: 0 })))
+      events = 0
+      const insert = History.insertMany
+      History.insertMany = async function (...args) {
+        History.insertMany = insert
+        await Item.updateMany({}, { $inc: { n: 1 } })
+        return insert.apply(this, args)
+      }
+      const time = await meter.during(() => Item.updateMany({}, { $inc: { n: 1 } }))
+      assert.equal(await Item.countDocuments({ n: 2 }), 100)
+      assert.equal(events, 200)
+      assert.deepEqual(errors, [])
+      const rows = await History.aggregate([{ $group: { _id: '$collectionId', versions: { $push: '$version' } } }])
+      assert.equal(rows.length, 100)
+      for (const row of rows) assert.deepEqual(row.versions.sort(), [0, 1])
+      const commands = Object.values(time.counts).reduce((n, c) => n + c, 0)
+      if (values.build === 'dist/index.cjs') assert(commands <= 10, JSON.stringify(time.counts))
+      if (round >= 0) ms.push(time.ms)
+      if (round === 4) console.log(JSON.stringify({ conflicts: 100, commands, medianMs: median(ms) }))
+    }
+  }
 } finally {
   await mongoose.disconnect()
   await repl.stop()

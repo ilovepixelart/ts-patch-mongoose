@@ -74,7 +74,7 @@ try {
       const batches = Math.ceil(size / 500)
       const budget = 2 + 2 * batches + (mode === 'unset' || values.legacy ? 0 : batches)
       const requests = Object.values(commands).reduce((total, count) => total + count, 0) - (commands.getMore ?? 0)
-      if (size <= 100) assert.equal(commands.getMore ?? 0, 0)
+      assert((commands.getMore ?? 0) <= (size <= 100 ? 0 : 1), 'unexpected cursor round trips')
       assert(requests <= budget, `${mode} on ${size} documents used ${requests} commands before cursor batches, budget ${budget}`)
       console.log(JSON.stringify({ mode, size, rounds, commands, medianMs: median(times), medianPeakHeapBytes: median(heap) }))
     }
