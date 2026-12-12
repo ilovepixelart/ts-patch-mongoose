@@ -12,12 +12,12 @@ describe('applyUpdate', () => {
   })
 
   describe('$unset', () => {
-    it('sets an array element to undefined without shrinking the array', () => {
+    it('sets an array element to null without shrinking the array', () => {
       const result = applyUpdate({ items: ['a', 'b', 'c'] }, { $unset: { 'items.1': '' } })
       const items = (result as { items: unknown[] }).items
       expect(items).toHaveLength(3)
       expect(items[0]).toBe('a')
-      expect(items[1]).toBeUndefined()
+      expect(items[1]).toBeNull()
       expect(items[2]).toBe('c')
       expect(Object.hasOwn(items, 1)).toBe(true)
     })

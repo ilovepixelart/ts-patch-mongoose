@@ -65,9 +65,9 @@ const getAtPath = (doc: Doc, path: string): Located | undefined => {
 
 const unsetAtPath = (doc: Doc, path: string): void => {
   const located = getAtPath(doc, path)
-  if (!located) return
+  if (!located?.exists) return
   if (Array.isArray(located.container)) {
-    ;(located.container as unknown[])[located.leaf as number] = undefined
+    ;(located.container as unknown[])[located.leaf as number] = null
   } else {
     delete (located.container as Record<string, unknown>)[located.leaf]
   }

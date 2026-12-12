@@ -185,7 +185,7 @@ If `omit` removes every field from either snapshot, the plugin skips update hist
 
 ## Updates evaluated by MongoDB
 
-For Mixed, Map and unknown paths, positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
+For pushes and set additions to subdocument arrays, Mixed, Map and unknown paths, positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
 
 Run `node bench/operator-cost.mjs` after building to measure one and 100 matching documents and verify the resulting events and history counts.
 

@@ -1,10 +1,11 @@
 import { isDeepStrictEqual } from 'node:util'
+import { Schema } from 'mongoose'
 import { applyUpdate, numericAllowList } from '../assign-update'
 import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
 import { createPatch, updatePatches } from '../patch'
 import { isMongoose6 } from '../version'
 
-import type { HydratedDocument, Model, MongooseQueryMiddleware, QueryOptions, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
+import type { HydratedDocument, Model, MongooseQueryMiddleware, QueryOptions, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
 import type { HookContext, PluginOptions } from '../types'
 
 const updateMethods = ['update', 'updateOne', 'replaceOne', 'updateMany', 'findOneAndUpdate', 'findOneAndReplace', 'findByIdAndUpdate']
@@ -165,6 +166,8 @@ const operatorNeedsReadback = <T>(schema: Schema<T>, operator: string, fields: u
   for (const [path, value] of Object.entries(fields)) {
     if (dynamicPath(schema, path)) return true
     if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
+    // Mongoose generates subdocument IDs and defaults when it casts the write.
+    if ((operator === '$push' || operator === '$addToSet') && schema.path(path) instanceof Schema.Types.DocumentArray) return true
     if (serverEvaluated(operator, value)) return true
   }
   return false
@@ -193,9 +196,23 @@ const changedRoots = (update: unknown): Set<string> | undefined => {
   return roots
 }
 
+// Hydration restores scalar types but invents IDs for existing ID-less elements.
+// Keep touched document arrays exactly as MongoDB stored them.
+const eventSnapshot = <T>(model: Model<T>, roots: Set<string> | undefined) => {
+  const arrays = [...(roots ?? [])].filter((path) => model.schema.path(path) instanceof Schema.Types.DocumentArray)
+  return (doc: HydratedDocument<T>) => {
+    const snapshot = model.hydrate(doc).toObject(toObjectOptions) as HydratedDocument<T>
+    for (const path of arrays) {
+      if (Object.hasOwn(doc, path)) Reflect.set(snapshot, path, Reflect.get(doc, path))
+    }
+    return snapshot
+  }
+}
+
 const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
   const model = query.model as Model<T>
   const roots = changedRoots(query.getUpdate())
+  if (!query.getOptions().arrayFilters?.length) query._context.eventSnapshot = eventSnapshot(model, roots)
   const single = isSingle(query.op)
   const candidates: Updates<T> = []
   for (const batch of chunk(originals, 500)) {
@@ -245,7 +262,6 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const read = model.find(filter).setOptions(readOptions)
     if (options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
-      if (!options.arrayFilters?.length) this._context.eventSnapshot = (doc) => model.hydrate(doc).toObject(toObjectOptions) as HydratedDocument<T>
       // Hydration can invent different default subdocument IDs on each read.
       this._context.filteredOriginals = await read.read('primary').setOptions(sessionOptions(options)).lean<HydratedDocument<T>[]>().exec()
       return

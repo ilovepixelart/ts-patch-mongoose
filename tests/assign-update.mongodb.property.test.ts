@@ -81,6 +81,24 @@ describe('applyUpdate agrees with MongoDB', () => {
     // Three database round trips per case.
   }, 60_000)
 
+  it('matches MongoDB for existing and out-of-bounds array unsets without JSON coercion', async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.array(fc.option(numberArb), { maxLength: 10 }), fc.nat(12), async (arr, index) => {
+        const update = one('$unset', `arr.${index}`, '')
+        const actual = await stored({ arr }, update)
+        expect(applyUpdate({ arr: [...arr] }, update)).toStrictEqual(actual)
+      }),
+      {
+        numRuns: 60,
+        examples: [
+          [[1, 2], 1],
+          [[], 0],
+          [[null], 3],
+        ],
+      },
+    )
+  }, 30000)
+
   // Characterization: these pin where applyUpdate and MongoDB differ today, so a fix shows up here.
   it('characterization: $min with a candidate of another type keeps the value, where MongoDB compares by BSON type order', async () => {
     expect(applyUpdate({ a: 'x' }, { $min: { a: 3 } })).toEqual({ a: 'x' })

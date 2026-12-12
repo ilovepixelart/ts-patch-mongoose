@@ -56,18 +56,6 @@
       "reason": "The updated event's doc keeps each field the update removed as a key whose value is undefined"
     },
     {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:unset-array-element/*",
-      "paths": ["$.labels[*]"],
-      "reason": "An $unset of an array element stores null, but the updated event's doc has undefined there"
-    },
-    {
-      "oracle": "updated-doc",
-      "scenario": "*/updateOne:subdocument-push/*",
-      "paths": ["$.items[*]._id"],
-      "reason": "A subdocument pushed by an update lacks in the updated event's doc the _id the write gives it"
-    },
-    {
       "oracle": "created-doc",
       "scenario": "*/save:new/*",
       "paths": ["$.__v"],
@@ -224,12 +212,6 @@
       "scenario": "*/updateOne:repeated/committed",
       "paths": ["$patch test /n"],
       "reason": "In a transaction with an explicit session the plugin reads outside it (README, Transactions), so the second update's patch tests the value the transaction already replaced"
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:subdocument-push/*",
-      "paths": ["$.items[*]._id"],
-      "reason": "A subdocument pushed by an update lacks in the patch the _id the write gives it"
     },
     {
       "oracle": "updated-doc",
