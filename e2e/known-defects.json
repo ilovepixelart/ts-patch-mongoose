@@ -30,12 +30,6 @@
       "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
     },
     {
-      "oracle": "created-doc",
-      "scenario": "*/save:repeated/committed",
-      "paths": ["$.n", "$.tags[*]"],
-      "reason": "In a transaction with an explicit session the plugin reads outside it (README, Transactions), so it does not see the document a save created in the transaction, and the later save of it records nothing"
-    },
-    {
       "oracle": "recorded",
       "scenario": "omit-all-but-new/updateOne:inc-missing/*",
       "paths": ["$.score"],
@@ -55,12 +49,6 @@
     },
     {
       "oracle": "recorded",
-      "scenario": "*/upsert:*-insert/committed",
-      "paths": ["$"],
-      "reason": "In a transaction with an explicit session the plugin reads outside it (README, Transactions), so it does not see the document an upsert inserted in the transaction and records no creation"
-    },
-    {
-      "oracle": "recorded",
       "scenario": "*/insertMany:duplicate-unordered/*",
       "paths": ["$"],
       "reason": "An unordered insertMany that hits a duplicate _id stores the other documents, but the error skips post('insertMany'), so none of them is recorded"
@@ -71,12 +59,6 @@
       "mongoose": 6,
       "paths": ["$.tags", "$.labels", "$.items"],
       "reason": "Mongoose 6 stores a replacement without the schema array defaults assumed when reading it."
-    },
-    {
-      "oracle": "replay",
-      "scenario": "*/updateOne:repeated/committed",
-      "paths": ["$patch test /n"],
-      "reason": "In a transaction with an explicit session the plugin reads outside it (README, Transactions), so the second update's patch tests the value the transaction already replaced"
     },
     {
       "oracle": "updated-doc",
