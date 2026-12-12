@@ -170,7 +170,20 @@
     {
       "scenario": "*/create:many/*",
       "paths": ["$.getterCalls[*].arg.value.__v"],
-      "reason": "Use the version assigned by Mongoose on successful save."
+      "reason": "Use the version assigned by Mongoose on successful save.",
+      "mongoose": 7
+    },
+    {
+      "scenario": "*/create:many/*",
+      "paths": ["$.getterCalls[*].arg.value.__v"],
+      "reason": "Use the version assigned by Mongoose on successful save.",
+      "mongoose": 8
+    },
+    {
+      "scenario": "*/create:many/*",
+      "paths": ["$.getterCalls[*].arg.value.__v"],
+      "reason": "Use the version assigned by Mongoose on successful save.",
+      "mongoose": 9
     }
   ]
 }

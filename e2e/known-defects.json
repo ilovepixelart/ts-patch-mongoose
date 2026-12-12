@@ -98,8 +98,23 @@
     {
       "oracle": "replay",
       "scenario": "*/save:existing/*",
-      "paths": ["$patch test /bigs/*", "$.__v"],
-      "reason": "The save diff compares lean numbers with BigInt strings and can miss the version key assigned during the write."
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 7
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:existing/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 8
+    },
+    {
+      "oracle": "replay",
+      "scenario": "*/save:existing/*",
+      "paths": ["$patch test /bigs/*"],
+      "reason": "Mongoose 7+ casts BigInt arrays to strings in the JSON snapshot while the lean original contains numbers.",
+      "mongoose": 9
     },
     {
       "oracle": "replay",
