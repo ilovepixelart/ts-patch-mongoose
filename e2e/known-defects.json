@@ -16,13 +16,6 @@
       "paths": ["$.items", "$.labels", "$.tags"]
     },
     {
-      "oracle": "recorded",
-      "scenario": "*/deleteOne:document/*",
-      "mongoose": 6,
-      "paths": ["$"],
-      "reason": "On mongoose 6 a document's deleteOne() deletes the document, but the plugin records no history entry and no event"
-    },
-    {
       "oracle": "rolled-back",
       "scenario": "*/deleteOne:document/als-aborted",
       "mongoose": 7,
