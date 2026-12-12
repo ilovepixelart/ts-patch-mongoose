@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["bench/**/*.mts", "bench/**/*.cts", "e2e/**/*.mts", "e2e/**/*.cts", "stryker*.mts", "laws/check.mts", "tools/**/*.mts"],
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".tool-build",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": false,
+    "declarationMap": false,
+    "noUncheckedIndexedAccess": false
+  }
+}

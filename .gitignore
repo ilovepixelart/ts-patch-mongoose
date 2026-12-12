@@ -25,3 +25,4 @@ reports
 # Claude Code
 .claude/
 CLAUDE.md
+.tool-build/
