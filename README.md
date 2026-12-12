@@ -236,7 +236,7 @@ await withPatchTransaction(mongoose.connection, async (session) => {
 })
 ```
 
-The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
+The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. A rejected history write inside the helper reaches `onError` and aborts the attempt, even if the callback catches the write error. The driver can retry a transient transaction failure. Metadata getter failures retain the usual best-effort behavior. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
 
 
 ## Event payloads and bulk writes

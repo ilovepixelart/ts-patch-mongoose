@@ -3,7 +3,7 @@ import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
 import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
-import { eventQueue, historyOptions } from './transaction'
+import { eventQueue, historyOptions, reportWriteFailure } from './transaction'
 
 import type { HydratedDocument, MongooseError, Types } from 'mongoose'
 import type { History, Metadata, PatchContext, PatchEvent, PluginOptions, User } from './types'
@@ -120,7 +120,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
     if (history && !isEmpty(bulk)) {
       const onError = opts.onError ?? console.error
       await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
-        onError(error)
+        reportWriteFailure(error, onError)
       })
     }
   }
@@ -153,8 +153,8 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Pr
       return
     } catch (cause) {
       const error = cause as Error & { code?: number }
-      if (attempt + 1 >= maxVersionAttempts || !versionConflict(error.code, error.message)) {
-        onError(error)
+      if (eventQueue() || attempt + 1 >= maxVersionAttempts || !versionConflict(error.code, error.message)) {
+        reportWriteFailure(error, onError)
         return
       }
       row.version = await nextVersion(row.collectionName, row.collectionId)
@@ -232,7 +232,7 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
   // An unordered write may already have persisted some rows. Never replay the batch.
   const conflicts: UpdateRow[] = []
   const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true, ...historyOptions() }).catch((error: BatchFailure) => {
-    if (!error.writeErrors?.length) onError(error)
+    if (eventQueue() || !error.writeErrors?.length) reportWriteFailure(error, onError)
     else
       for (const failure of error.writeErrors) {
         // Mongoose 6 keeps the driver's error details under err.
@@ -247,7 +247,7 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
       }
     return error
   })
-  for (const error of result.mongoose?.validationErrors ?? []) onError(error)
+  for (const error of result.mongoose?.validationErrors ?? []) reportWriteFailure(error, onError)
   // Recompute versions for just the losing rows in one round trip.
   if (conflicts.length) await insertUpdates(collectionName, conflicts, onError, attempt + 1)
 }
