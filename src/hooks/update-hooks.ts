@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { applyUpdate } from '../assign-update'
+import { applyUpdate, numericAllowList } from '../assign-update'
 import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
 import { createPatch, updatePatches } from '../patch'
 import { isMongoose6 } from '../version'
@@ -111,6 +111,9 @@ type Updates<T> = NonNullable<HookContext<T>['_context']['pendingUpdates']>
 // Mongoose 6's driver delegates the legacy collection.update() to updateMany().
 const isSingle = (op: string) => op !== 'updateMany' && op !== 'update'
 
+// Explicit null opts out of transactionAsyncLocalStorage. Leave absent sessions unset.
+const sessionOptions = (options: QueryOptions) => (options.session === undefined ? {} : { session: options.session })
+
 const returnedId = (op: string, options: QueryOptions, result: unknown): unknown => {
   if (!op.startsWith('find')) return
   const doc = options.includeResultMetadata || options.rawResult ? (result as { value: unknown }).value : result
@@ -127,7 +130,7 @@ const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Prom
     const docs = await model
       .find({ _id: { $in: ids } } as never)
       .read('primary')
-      .session(query.getOptions().session ?? null)
+      .setOptions(sessionOptions(query.getOptions()))
       .exec()
     const byId = new Map(docs.map((doc) => [String(doc._id), doc.toObject(toObjectOptions)]))
     for (const pair of batch) {
@@ -142,14 +145,38 @@ const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Prom
   return matches
 }
 
-// MongoDB evaluates positional predicates after casting. Read back by the original IDs,
-// since the write can change its own filter. Only copy fields targeted by this update.
+const needsReadback = (update: unknown): boolean => {
+  if (Array.isArray(update)) return true
+  if (!isObjectLike(update)) return false
+  for (const [operator, fields] of Object.entries(update)) {
+    if (!isObjectLike(fields)) continue
+    for (const [path, value] of Object.entries(fields)) {
+      if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
+      if (!isObjectLike(value)) continue
+      if (operator === '$pull' && !numericAllowList(value)) return true
+      if (operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)) return true
+    }
+  }
+  return false
+}
+
+// Read by original IDs because the write can invalidate its filter. Pipelines
+// can replace the entire document, while operators only affect named roots.
+const changedRoots = (update: unknown): Set<string> | undefined => {
+  if (Array.isArray(update)) return
+  const roots = new Set<string>()
+  for (const [operator, fields] of Object.entries(update as Record<string, object>)) {
+    for (const [path, value] of Object.entries(fields)) {
+      roots.add(path.split('.', 1)[0] as string)
+      if (operator === '$rename') roots.add(String(value).split('.', 1)[0] as string)
+    }
+  }
+  return roots
+}
+
 const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
   const model = query.model as Model<T>
-  const roots = new Set<string>()
-  for (const fields of Object.values(query.getUpdate() as Record<string, object>)) {
-    for (const path of Object.keys(fields)) roots.add(path.split('.', 1)[0] as string)
-  }
+  const roots = changedRoots(query.getUpdate())
   const single = isSingle(query.op)
   const candidates: Updates<T> = []
   for (const batch of chunk(originals, 500)) {
@@ -157,7 +184,7 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
     const current = await model
       .find({ _id: { $in: ids } } as never)
       .read('primary')
-      .session(query.getOptions().session ?? null)
+      .setOptions(sessionOptions(query.getOptions()))
       .lean()
       .exec()
     const byId = new Map(current.map((doc) => [String(doc._id), doc]))
@@ -166,7 +193,7 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
       const stored = byId.get(String(original._id))
       if (!stored) continue
       const updated = { ...original }
-      for (const root of roots) {
+      for (const root of roots ?? new Set([...Object.keys(original), ...Object.keys(stored)])) {
         if (Object.hasOwn(stored, root)) Object.defineProperty(updated, root, { value: Reflect.get(stored, root), enumerable: true, configurable: true, writable: true })
         else Reflect.deleteProperty(updated, root)
       }
@@ -198,13 +225,10 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     }
 
     const read = model.find(filter).setOptions(readOptions)
-    if (options.arrayFilters?.length) {
+    if (options.arrayFilters?.length || needsReadback(this.getUpdate())) {
+      if (!options.arrayFilters?.length) this._context.eventSnapshot = (doc) => model.hydrate(doc).toObject(toObjectOptions) as HydratedDocument<T>
       // Hydration can invent different default subdocument IDs on each read.
-      this._context.filteredOriginals = await read
-        .read('primary')
-        .session(options.session ?? null)
-        .lean<HydratedDocument<T>[]>()
-        .exec()
+      this._context.filteredOriginals = await read.read('primary').setOptions(sessionOptions(options)).lean<HydratedDocument<T>[]>().exec()
       return
     }
     const { update, commands } = splitUpdateAndCommands(this.getUpdate())

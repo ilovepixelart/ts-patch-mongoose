@@ -192,13 +192,14 @@ test('arrayFilters records the actual changed element', async () => {
   assert.equal(events[0].doc.lines[0].v, 1)
 })
 for (const operation of ['bulkWrite', 'pipeline'])
-  test(`${operation} changes storage without a history row or update event`, async () => {
+  test(`${operation} records the expected history and events`, async () => {
     if (operation === 'bulkWrite') await Item.bulkWrite([{ updateOne: { filter: { sku: 'A' }, update: { $inc: { n: 1 } } } }])
     if (operation === 'pipeline') await Item.updateOne({ sku: 'A' }, [{ $set: { n: 1 } }], { updatePipeline: true })
     const a = await get('A')
     assert.equal(a.n, 1)
-    assert.deepEqual(await rows(), [])
-    assert.deepEqual(events, [])
+    const expected = operation === 'pipeline' ? 1 : 0
+    assert.equal((await rows()).length, expected)
+    assert.equal(events.length, expected)
   })
 for (const competingWriter of [false, true]) {
   test(`duplicate-key updateMany preserves stored state without attributing changes (competing writer=${competingWriter})`, async () => {

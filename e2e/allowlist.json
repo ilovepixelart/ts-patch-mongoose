@@ -2,6 +2,28 @@
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
   "entries": [
     {
+      "scenario": "*/updateOne:positional/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Record the positional element selected by MongoDB and run the configured update callbacks."
+    },
+    {
+      "scenario": "*/updateOne:pipeline/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Record the stored pipeline result and run the configured update callbacks."
+    },
+    {
       "scenario": "*/*/*",
       "paths": ["$.history[*].versioned"],
       "reason": "New update rows opt into the unique partial index. Legacy rows, creations and deletions remain outside it."
