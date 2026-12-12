@@ -8,8 +8,8 @@ declare module 'vitest' {
   }
 }
 
-// One single-member replica set for the whole run, so every test file can use transactions; each
-// file connects to its own database on it (tests/mongo/server.ts).
+// Most suites use separate databases on this replica set (tests/mongo/server.ts).
+// Transaction recovery tests start a private replica set for server-wide failpoints.
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
   const replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } })
   project.provide('mongoUri', replSet.getUri())
