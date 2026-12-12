@@ -69,6 +69,13 @@ describe('compareBuilds', () => {
     ])
   })
 
+  it('scopes lean changes to an exact minor version prefix', () => {
+    const rules = allowlist([{ ...eventDoc, mongoose: '6.13' }])
+    for (const version of ['6.12.0', '6.130.1', '7.0.1']) assert.deepEqual(compareBuilds({}, {}, rules, version).unused, [])
+    assert.equal(compareBuilds({}, {}, rules, '6.13.13').unused.length, 1)
+    assert.throws(() => allowlist([{ ...eventDoc, mongoose: '6.x' }]), /version prefix/)
+  })
+
   it('applies an entry only to its mongoose major', () => {
     const result = compareBuilds({ 'full/updateOne/none': record() }, { 'full/updateOne/none': record({ order: ['b', 'a'] }) }, allowlist([{ ...eventDoc, mongoose: 8 }]), '9.4.1')
     assert.equal(result.failures.length, 1)

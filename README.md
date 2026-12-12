@@ -197,9 +197,11 @@ Run `npm run bench:operator-cost` after building to measure one and 100 matching
 
 For find-and-modify operations the plugin uses the returned ID to select the original snapshot. When a single write matches several candidates and returns no ID, the plugin checks the stored values against the candidate changes. This can require additional reads. If competing writers leave several plausible targets, the plugin skips recording the ambiguous change. Prefer a unique filter for reliable attribution.
 
-## Partial `insertMany` failures
+## Lean and partial `insertMany` writes
 
-For lean inserts, use explicit `null` or leave the field out. Passing `undefined` can produce different values in MongoDB, event payloads and history, depending on the driver’s `ignoreUndefined` setting.
+For lean inserts, history and created events follow MongoDB’s handling of `undefined` in plain objects and arrays. Object fields become `null` by default. With `ignoreUndefined: true`, MongoDB omits them. Array slots become `null` in either case. A per-call setting overrides the connection default. Mongoose 6.12 hydrates lean inputs before writing and can strip undefined fields earlier.
+
+The plugin observes insert options once per connection after the first `insertMany` call. Snapshot normalization requires no extra database commands and leaves caller input unchanged.
 
 When a duplicate key interrupts an ordered batch, MongoDB can keep the rows before the duplicate. An unordered batch can also keep later rows. The plugin preserves the original rejection and records creates for the reported successes it can verify on the primary. Successful batches need no extra reads.
 

@@ -56,6 +56,11 @@ export const pathToRegExp = (glob: string) =>
       .join('')}$`,
   )
 
+export const validateVersion = (value: unknown, where: string) => {
+  if (value !== undefined && !Number.isInteger(value) && !(typeof value === 'string' && /^\d+(\.\d+)*$/.test(value))) throw new Error(`${where}: "mongoose" must be a major version number or a version prefix such as "6.13"`)
+}
+export const matchesVersion = (version: string, prefix: Rule['mongoose']) => prefix === undefined || `${version}.`.startsWith(`${prefix}.`)
+
 export const loadAllowlist = (file: string): Rule[] => {
   const { entries } = JSON.parse(readFileSync(file, 'utf8'))
   if (!Array.isArray(entries)) throw new Error(`${file}: "entries" must be an array`)
@@ -65,7 +70,7 @@ export const loadAllowlist = (file: string): Rule[] => {
     if (unknown.length > 0) throw new Error(`${where}: unknown keys ${unknown.join(', ')}`)
     if (typeof entry.scenario !== 'string' || entry.scenario === '') throw new Error(`${where}: "scenario" must name the scenarios it covers`)
     if (typeof entry.reason !== 'string' || entry.reason.trim() === '') throw new Error(`${where}: "reason" must say why the change is intended`)
-    if (entry.mongoose !== undefined && !Number.isInteger(entry.mongoose)) throw new Error(`${where}: "mongoose" must be a major version number`)
+    validateVersion(entry.mongoose, where)
     if (!Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.some((path: unknown) => typeof path !== 'string' || !path.startsWith('$'))) {
       throw new Error(`${where}: "paths" must list the difference paths it allows, each starting with $`)
     }
@@ -82,8 +87,7 @@ export const differingIds = (left: Records, right: Records) => {
 // A scenario's difference is allowed only when every path at which it differs matches a path of an entry
 // that names the scenario; the paths no entry allows are the failure.
 export const compareBuilds = (baseline: Records, candidate: Records, allowlist: Rule[], mongooseVersion: string) => {
-  const major = Number.parseInt(mongooseVersion, 10)
-  const applicable = allowlist.filter((entry) => entry.mongoose === undefined || entry.mongoose === major)
+  const applicable = allowlist.filter((entry) => matchesVersion(mongooseVersion, entry.mongoose))
   const used = new Set()
   const failures = []
   const allowed = []

@@ -1,6 +1,7 @@
 import em from './em'
 import { chunk, cloneDeep, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
+import { insertSnapshot } from './lean-inserts'
 import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
 import { eventQueue, historyOptions, reportWriteFailure } from './transaction'
@@ -27,8 +28,9 @@ export const getJsonOmit = <T>(opts: PluginOptions<T>, doc: HydratedDocument<T>)
   return applyOmit(JSON.parse(JSON.stringify(doc, replacer)) as Partial<T>, opts)
 }
 
-export const getObjectOmit = <T>(opts: PluginOptions<T>, doc: HydratedDocument<T>): Partial<T> => {
-  return applyOmit(isFunction(doc?.toObject) ? (doc.toObject() as Partial<T>) : doc, opts)
+export const getObjectOmit = <T>(opts: PluginOptions<T>, doc: HydratedDocument<T>, created = false): Partial<T> => {
+  const snapshot = isFunction(doc?.toObject) ? (doc.toObject() as Partial<T>) : doc
+  return applyOmit(created ? insertSnapshot(doc, snapshot) : snapshot, opts)
 }
 
 const getOptionalField = async <T, R>(fn: ((doc: HydratedDocument<T>) => Promise<R> | R) | undefined, doc?: HydratedDocument<T>): Promise<R | undefined> => {
@@ -93,7 +95,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
     const bulk = []
 
     for (const doc of batch) {
-      const omitted = getObjectOmit(opts, doc)
+      const omitted = getObjectOmit(opts, doc, eventKey === 'eventCreated')
       const visible = opts.eventOmit?.length && event && !context.ignoreEvent ? omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit) : omitted
       emitEvent(context, event, { [key]: visible })
 

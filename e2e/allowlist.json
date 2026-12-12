@@ -1,6 +1,31 @@
 {
-  "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
+  "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version or version prefix), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
   "entries": [
+    {
+      "scenario": "full/insertMany:lean-undefined-field/*",
+      "mongoose": "6.13",
+      "paths": ["$.events[0].payload.doc.value.note", "$.history[0].doc.note"],
+      "reason": "Match the BSON null stored for an explicit undefined lean field."
+    },
+    {
+      "scenario": "full/insertMany:lean-undefined-field/*",
+      "mongoose": 7,
+      "paths": ["$.events[0].payload.doc.value.note", "$.history[0].doc.note"],
+      "reason": "Match the BSON null stored for an explicit undefined lean field."
+    },
+    {
+      "scenario": "full/insertMany:lean-undefined-field/*",
+      "mongoose": 8,
+      "paths": ["$.events[0].payload.doc.value.note", "$.history[0].doc.note"],
+      "reason": "Match the BSON null stored for an explicit undefined lean field."
+    },
+    {
+      "scenario": "full/insertMany:lean-undefined-field/*",
+      "mongoose": 9,
+      "paths": ["$.events[0].payload.doc.value.note", "$.history[0].doc.note"],
+      "reason": "Match the BSON null stored for an explicit undefined lean field."
+    },
+
     {
       "scenario": "omit-all-but-new/updateOne:inc-missing/*",
       "paths": ["$.events[0]", "$.history[0]"],
