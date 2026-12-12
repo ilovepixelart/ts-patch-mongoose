@@ -106,7 +106,7 @@ Only the command counts are gated: they do not depend on the machine. A run fail
 
 ### Audit correctness costs
 
-After building, run `npm run bench:arrays` to check array events and patches against MongoDB for 1 and 100 documents. Use `npm run bench:arrays -- --large` to sample peak heap growth for 1,000 and 5,000 documents with 2 KiB payloads. The benchmark samples the Node.js heap every millisecond, so short peaks can be missed. It reports elapsed time, heap growth and command counts. CI enforces command budgets and checks the recorded values. To measure the previous behavior, pass `--build /path/to/4.1.3/dist/index.cjs --legacy`.
+After building, run `npm run bench:arrays` to check array events and patches against MongoDB for 1 and 100 documents. Add `-- --redact` to measure the same workload with event payload filtering. Use `npm run bench:arrays -- --large` to sample peak heap growth for 1,000 and 5,000 documents with 2 KiB payloads. The benchmark samples the Node.js heap every millisecond, so short peaks can be missed. It reports elapsed time, heap growth and command counts. CI enforces command budgets and checks the recorded values. To measure the previous behavior, pass `--build /path/to/4.1.3/dist/index.cjs --legacy`.
 
 Run `node bench/version-writers.mjs` after building to check parallel writers and a forced collision between two 100-document updates. CI allows ten commands for the collision, including the competing write and one batched retry. Use `--build /path/to/dist/index.cjs` to measure a comparison build without applying that budget.
 

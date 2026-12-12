@@ -245,7 +245,7 @@ The `omit` option filters history and patch operations. Updated events still inc
 
 Set `eventOmit: ['details.token', 'tags.private']` to filter event data separately. With a nonempty list, all event documents are plain JSON snapshots filtered by both `omit` and `eventOmit`. Dates, ObjectIds and BigInts become strings. Updated events compare the filtered snapshots, including values in JSON Patch tests and array operations. Changes invisible after filtering produce no updated event. History and metadata callbacks still see their usual inputs. Paths refer to serialized field names, so include any aliases introduced by your transforms.
 
-`Model.bulkWrite()` bypasses the plugin’s individual write hooks. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
+`Model.bulkWrite()` bypasses the plugin’s individual write hooks. A bulk operation can change one document twice and restore its original value, leaving no difference to record from snapshots. An unordered failure can also leave successful writes behind. Applications that publish their own bulk events can continue doing so. Use tracked model methods when each change needs plugin history.
 
 ## Subscribe
 

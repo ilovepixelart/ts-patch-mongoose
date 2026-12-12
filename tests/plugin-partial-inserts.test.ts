@@ -5,7 +5,7 @@ import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
 import { HistoryModel } from '../src/model'
 import server from './mongo/server'
 
-describe('insertMany duplicate-key outcomes', () => {
+describe('insertMany and bulkWrite outcomes', () => {
   const db = server('partial-inserts')
   const event = vi.fn()
   const schema = new mongoose.Schema({ sku: { type: String, required: true, unique: true } })
@@ -48,6 +48,19 @@ describe('insertMany duplicate-key outcomes', () => {
       expect(await HistoryModel.countDocuments()).toBe(0)
     })
   }
+  it('cannot reconstruct intermediate writes to the same key from bulk snapshots', async () => {
+    const result = await Item.bulkWrite([{ updateOne: { filter: { sku: 'duplicate' }, update: { $set: { sku: 'temporary' } } } }, { updateOne: { filter: { sku: 'temporary' }, update: { $set: { sku: 'duplicate' } } } }])
+    expect(result.modifiedCount).toBe(2)
+    expect(await Item.distinct('sku')).toEqual(['duplicate'])
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+  it('leaves mixed unordered bulk successes untracked after a duplicate', async () => {
+    await Item.collection.insertOne({ sku: 'independent' })
+    await expect(Item.bulkWrite([{ insertOne: { document: { sku: 'duplicate' } } }, { insertOne: { document: { sku: 'accepted' } } }, { updateOne: { filter: { sku: 'independent' }, update: { $set: { sku: 'renamed' } } } }], { ordered: false })).rejects.toMatchObject({ code: 11000 })
+    expect((await Item.distinct('sku')).sort()).toEqual(['accepted', 'duplicate', 'renamed'])
+    expect(event).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
   it('records every accepted document after an unordered insert succeeds', async () => {
     const accepted = await Item.insertMany([{ sku: 'first' }, { sku: 'last' }], { ordered: false })
     const ids = accepted.map((doc) => String(doc._id)).sort()
