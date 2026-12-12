@@ -120,8 +120,8 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     await cursor.eachAsync((doc: HydratedDocument<T>) => {
       const origDoc = doc.toObject(toObjectOptions) as HydratedDocument<T>
       const updated = replaceMethods.has(this.op ?? '') ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
-      const pending = (this._context.pendingUpdates ??= [])
-      pending.push({ original: origDoc, updated })
+      this._context.pendingUpdates ??= []
+      this._context.pendingUpdates.push({ original: origDoc, updated })
     })
   })
 
