@@ -84,6 +84,22 @@ describe('consumer workflows', () => {
     expect((await HistoryModel.find().lean()).map((h) => h.modelName).sort()).toEqual([...Array(count).fill('WorkflowParent'), ...Array(count).fill('WorkflowSibling')])
   })
 
+  it('cascades only the highest ranked collated match even with an excluded ID', async () => {
+    const rows = [1, 2, 3].map((key) => ({ _id: new Types.ObjectId(), key, label: key === 3 ? 'other' : 'SHIP' }))
+    await Parent.collection.insertMany(rows)
+    await Child.collection.insertMany(rows.map(({ _id, key }) => ({ parent: _id, key })))
+    await Leaf.collection.insertMany(rows.map(({ key }) => ({ childKey: key })))
+    const removed = await Parent.findOneAndDelete({ label: 'ship' }, { collation: { locale: 'en', strength: 2 }, sort: { key: -1 } })
+      .select({ _id: 0, key: 1 })
+      .lean()
+    expect(removed).toEqual({ key: 2 })
+    expect(await Parent.distinct('key')).toEqual([1, 3])
+    expect((await Child.distinct('key')).sort()).toEqual([1, 3])
+    expect((await Leaf.distinct('childKey')).sort()).toEqual([1, 3])
+    expect(jobs).toMatchObject([{ name: 'parent removed', payload: { oldDoc: { key: 2, label: 'SHIP' } } }])
+    expect(await HistoryModel.find().lean()).toMatchObject([{ collectionId: rows[1]?._id, doc: { key: 2, label: 'SHIP' } }])
+  })
+
   it('propagates a rejected nested hook before deleting the parent or publishing', async () => {
     const { _id } = await Parent.create({ key: 1 })
     await Child.collection.insertOne({ parent: _id, key: 11 })

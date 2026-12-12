@@ -63,7 +63,7 @@ test('broad updateOne records only the changed id', async () => {
   assert.deepEqual((await rows()).map((x) => String(x.collectionId)).sort(), ids)
   assert.deepEqual(events.map((x) => String(x.doc._id)).sort(), ids)
 })
-test('sorted delete removes B but preDelete removes the child of A', async () => {
+test('sorted delete cascades and records only the removed parent', async () => {
   const a = await get('A'),
     b = await get('B')
   await children.insertMany([{ parent: a._id }, { parent: b._id }])
@@ -71,11 +71,11 @@ test('sorted delete removes B but preDelete removes the child of A', async () =>
   assert.equal(await Item.countDocuments({ sku: 'A' }), 1)
   assert.deepEqual(
     (await children.find().toArray()).map((x) => String(x.parent)),
-    [String(b._id)],
+    [String(a._id)],
   )
   assert.deepEqual(
     (await rows()).map((x) => String(x.collectionId)),
-    [String(a._id)],
+    [String(b._id)],
   )
 })
 test('case-insensitive write records the matched document and patch', async () => {
