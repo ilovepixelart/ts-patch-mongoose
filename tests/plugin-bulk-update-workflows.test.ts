@@ -18,6 +18,10 @@ describe('bulk update consumer workflows', () => {
   const leg = new Schema({ carrier: Number, vessel: String, voyage: String, mapped: Boolean }, { _id: false })
   const schema = new Schema({ pool: Number, week: Number, aggregated: Boolean, legs: [leg] }, { timestamps, discriminatorKey: 'kind' })
   schema.plugin(patchHistoryPlugin, options)
+  const afterSelection = vi.fn(async () => {})
+  schema.pre('updateMany', async () => {
+    await afterSelection()
+  })
   const Forecast = model('BulkForecast', schema)
   const Active = Forecast.discriminator('BulkActive', new Schema({ rateGroup: Number }))
   Forecast.discriminator('BulkPending', new Schema({}))
@@ -133,10 +137,38 @@ describe('bulk update consumer workflows', () => {
       throw failure
     })
     await expect(query.exec()).rejects.toBe(failure)
+    expect(query).not.toHaveProperty('_context.pendingUpdates')
     expect(await Detail.countDocuments({ status: 'open' })).toBe(2)
     expect(reason).not.toHaveBeenCalled()
     expect(notify).not.toHaveBeenCalled()
     expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
+  it.each(['pendingUpdates', 'filteredOriginals'] as const)('releases %s when later middleware rejects a retained query', async (field) => {
+    const rows = Array.from({ length: 501 }, () => ({ week: 1, legs: [{ mapped: false }] }))
+    await Forecast.collection.insertMany(rows)
+    const query = field === 'pendingUpdates' ? Forecast.updateMany({}, { $inc: { week: 1 } }) : Forecast.updateMany({}, { $set: { 'legs.$[leg].mapped': true } }, { arrayFilters: [{ 'leg.mapped': false }] })
+    const failure = new Error('veto')
+    afterSelection.mockImplementationOnce(async () => {
+      expect(query).toHaveProperty(`_context.${field}.length`, rows.length)
+      throw failure
+    })
+    await expect(query.exec()).rejects.toBe(failure)
+    expect(query).not.toHaveProperty(`_context.${field}`)
+    expect(await Forecast.countDocuments({ week: 1, 'legs.mapped': false })).toBe(rows.length)
+    expect(reason).not.toHaveBeenCalled()
+    expect(notify).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
+  it('preserves the rejection when an ignored update has no snapshots', async () => {
+    const failure = new Error('maintenance veto')
+    afterSelection.mockRejectedValueOnce(failure)
+    await expect(
+      Forecast.updateMany({}, { $inc: { week: 1 } })
+        .setOptions({ ignoreHook: true })
+        .exec(),
+    ).rejects.toBe(failure)
   })
 
   it.each([true, false])(
