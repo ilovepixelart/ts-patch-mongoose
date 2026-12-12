@@ -11,6 +11,10 @@ describe('delete target', () => {
   const event = vi.fn()
   const preDelete = vi.fn(async () => {})
   const schema = new Schema({ label: String, rank: Number, deletedCount: Number })
+  let stripCount = false
+  schema.post('deleteMany', (result) => {
+    if (stripCount) Reflect.deleteProperty(result, 'deletedCount')
+  })
   schema.plugin(patchHistoryPlugin, { eventDeleted: 'gone', preDelete })
   let compete = false
   schema.pre(['findOneAndDelete', 'deleteMany', 'deleteOne'], async function () {
@@ -26,6 +30,7 @@ describe('delete target', () => {
     await db.destroy()
   })
   beforeEach(async () => {
+    stripCount = false
     compete = false
     await Item.collection.deleteMany({})
     await HistoryModel.deleteMany({})
@@ -62,6 +67,13 @@ describe('delete target', () => {
     expect(removed.rank).toBe(2)
     expect(event).not.toHaveBeenCalled()
     expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+  it('retains confirmed deletes when earlier middleware removes the count', async () => {
+    stripCount = true
+    await Item.deleteMany({ rank: 1 })
+    expect(await Item.countDocuments({ rank: 1 })).toBe(0)
+    expect(event).toHaveBeenCalledExactlyOnceWith({ oldDoc: expect.objectContaining({ rank: 1 }) })
+    expect(await HistoryModel.countDocuments()).toBe(1)
   })
   it('avoids attributing a partial batch to all original matches', async () => {
     compete = true

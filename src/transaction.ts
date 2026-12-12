@@ -4,7 +4,7 @@ import type { ClientSession, Connection } from 'mongoose'
 
 type Delivery = () => void
 type Attempt = { events: Delivery[]; session: ClientSession; failure?: Error }
-type Scope = { current?: Attempt }
+type Scope = { current: Attempt | undefined }
 const attempts = new AsyncLocalStorage<Scope>()
 
 // Preserve the driver error and its retry labels. Even a caught write error

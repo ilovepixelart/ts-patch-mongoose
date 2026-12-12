@@ -140,7 +140,9 @@ const nextVersion = async (collectionName: string, collectionId: Types.ObjectId)
   return latest ? (latest.version ?? 0) + 1 : 0
 }
 
-const versionConflict = (code?: number, message?: string) => code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
+function versionConflict(code?: number, message?: string) {
+  return code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
+}
 
 // Re-read the winning version without repeating metadata callbacks or events.
 // Never retry an unknown write outcome or an unrelated unique constraint.
