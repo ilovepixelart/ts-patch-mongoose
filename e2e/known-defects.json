@@ -2,34 +2,6 @@
   "description": "Scenarios where what the plugin recorded disagrees with what MongoDB stored, each a defect a later change fixes. Each entry has `oracle` (the check in e2e/store-oracle.mjs it excuses), `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version, or a version prefix such as \"6.13\"), `paths` (the violation paths it excuses; `*` matches one key or index, `**` any rest of the path) and `reason`. A violation passes only when every one of its paths is excused. An entry that matches no violation fails the run: remove it with the fix.",
   "entries": [
     {
-      "oracle": "created-doc",
-      "scenario": "*/insertMany:lean-undefined-field/*",
-      "mongoose": "6.13",
-      "paths": ["$.note"],
-      "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
-    },
-    {
-      "oracle": "created-doc",
-      "scenario": "*/insertMany:lean-undefined-field/*",
-      "mongoose": 7,
-      "paths": ["$.note"],
-      "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
-    },
-    {
-      "oracle": "created-doc",
-      "scenario": "*/insertMany:lean-undefined-field/*",
-      "mongoose": 8,
-      "paths": ["$.note"],
-      "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
-    },
-    {
-      "oracle": "created-doc",
-      "scenario": "*/insertMany:lean-undefined-field/*",
-      "mongoose": 9,
-      "paths": ["$.note"],
-      "reason": "An insertMany with lean stores a field set to undefined as null, but the created event's doc leaves it out"
-    },
-    {
       "oracle": "replay",
       "scenario": "*/findOneAndReplace/*",
       "mongoose": 6,

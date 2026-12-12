@@ -10,7 +10,7 @@ type Violation = Finding & { oracle: string; id: string }
 type Defect = Rule & { oracle: string }
 
 import { readFileSync } from 'node:fs'
-import { allDiffPaths, globToRegExp, pathToRegExp } from './compare.mjs'
+import { allDiffPaths, globToRegExp, matchesVersion, pathToRegExp, validateVersion } from './compare.mjs'
 
 // Checks of one build against MongoDB rather than against the baseline, so a defect the baseline
 // shares fails here. Each oracle judges a scenario record by what the store held before and after it:
@@ -285,7 +285,7 @@ export const loadKnownDefects = (file: string): Defect[] => {
     if (!ORACLES.includes(entry.oracle)) throw new Error(`${where}: "oracle" must be one of ${ORACLES.join(', ')}`)
     if (typeof entry.scenario !== 'string' || entry.scenario === '') throw new Error(`${where}: "scenario" must name the scenarios it covers`)
     if (typeof entry.reason !== 'string' || entry.reason.trim() === '') throw new Error(`${where}: "reason" must name the defect`)
-    if (entry.mongoose !== undefined && !Number.isInteger(entry.mongoose) && !/^\d+(\.\d+)*$/.test(String(entry.mongoose))) throw new Error(`${where}: "mongoose" must be a major version number or a version prefix such as "6.13"`)
+    validateVersion(entry.mongoose, where)
     if (!Array.isArray(entry.paths) || entry.paths.length === 0 || entry.paths.some((path: unknown) => typeof path !== 'string' || !path.startsWith('$'))) {
       throw new Error(`${where}: "paths" must list the violation paths it excuses, each starting with $`)
     }
@@ -298,8 +298,7 @@ const excuses = (entry: Defect, violation: Violation) => entry.oracle === violat
 
 // The violations no known defect excuses, and the known defects that excuse no violation.
 export const checkStore = (scenarios: Records, known: Defect[], mongooseVersion: string) => {
-  const appliesTo = (mongoose: Defect['mongoose']) => mongoose === undefined || `${mongooseVersion}.`.startsWith(`${mongoose}.`)
-  const applicable = known.filter((entry) => appliesTo(entry.mongoose))
+  const applicable = known.filter((entry) => matchesVersion(mongooseVersion, entry.mongoose))
   const used = new Set()
   const failures = []
   for (const violation of storeViolations(scenarios)) {

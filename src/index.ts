@@ -2,6 +2,7 @@ import { chunk, isEmpty, toObjectOptions } from './helpers'
 import { deleteHooksInitialize } from './hooks/delete-hooks'
 import { saveHooksInitialize } from './hooks/save-hooks'
 import { updateHooksInitialize } from './hooks/update-hooks'
+import { observeLeanInserts } from './lean-inserts'
 import { createPatch, deletePatch } from './patch'
 import { isMongooseLessThan7, isMongooseLessThan8 } from './version'
 
@@ -18,6 +19,9 @@ export * from './types'
 export type { Duration } from './ms'
 
 export const patchHistoryPlugin = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
+  schema.pre('insertMany', function () {
+    observeLeanInserts(this.db)
+  })
   saveHooksInitialize(schema, opts)
   updateHooksInitialize(schema, opts)
   deleteHooksInitialize(schema, opts)
