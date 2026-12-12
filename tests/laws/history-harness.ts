@@ -163,9 +163,19 @@ const callArbWith = (flagsArb: fc.Arbitrary<Flags>, fieldArb: fc.Arbitrary<strin
     { weight: 2, arbitrary: fc.record({ kind: fc.constant('Upsert' as const), id: idArb, doc: docArb, flags: flagsArb, via: upsertViaArb }) },
   )
 
-// Leaves out inserts of a live id by insertMany or by a create of several documents (what the plugin
-// records for an insertMany that fails is pinned in history.laws.test.ts), and turns a Repeat or Touch
-// into an update of the id's current document, or drops it when the id is not live.
+// The Bend model consumes successful writes. Derive them from the pre-write
+// store and MongoDB ordering rules, independently of the driver's error fields.
+// Generated batches have distinct IDs within each call.
+const accepted = (call: Extract<Call, { kind: 'InsertMany' }>, live: ReadonlySet<number>) => {
+  const items = []
+  for (const item of call.items) {
+    if (!live.has(item.id)) items.push(item)
+    else if (call.ordered) break
+  }
+  return items
+}
+
+// Only multi-document create still excludes live IDs.
 const keep = (call: Generated, live: Map<number, Doc>): Call[] => {
   if (call.kind === 'Repeat' || call.kind === 'Touch') {
     const doc = live.get(call.id)
@@ -181,7 +191,7 @@ const keep = (call: Generated, live: Map<number, Doc>): Call[] => {
       { kind: 'Update', id: call.id, doc: call.next, flags: NO_SWITCH, via: 'save' },
     ]
   }
-  if (call.kind === 'InsertMany' || call.kind === 'CreateMany') {
+  if (call.kind === 'CreateMany') {
     const items = call.items.filter((item) => !live.has(item.id))
     return items.length > 0 ? [{ ...call, items }] : []
   }
@@ -203,6 +213,8 @@ const track = (call: Call, live: Map<number, Doc>) => {
       if (live.has(call.id)) live.set(call.id, call.doc)
       return
     case 'InsertMany':
+      for (const item of accepted(call, new Set(live.keys()))) live.set(item.id, item.doc)
+      return
     case 'CreateMany':
       for (const item of call.items) live.set(item.id, item.doc)
       return
@@ -257,8 +269,24 @@ const coverageSequence = (omit: Omit): Call[] => {
       { kind: 'Upsert', id: 3, doc: { f2: i }, flags: NO_SWITCH, via },
       { kind: 'Delete', id: 3, flags: NO_SWITCH, via: 'deleteOne' },
     ]),
-    { kind: 'InsertMany', items: [{ id: 3, doc: all(1) }], ordered: true },
-    { kind: 'DeleteMany', ids: [1, 2, 3], flags: NO_SWITCH },
+    {
+      kind: 'InsertMany',
+      items: [
+        { id: 3, doc: all(1) },
+        { id: 1, doc: all(9) },
+        { id: 4, doc: all(8) },
+      ],
+      ordered: true,
+    },
+    {
+      kind: 'InsertMany',
+      items: [
+        { id: 1, doc: all(9) },
+        { id: 4, doc: all(2) },
+      ],
+      ordered: false,
+    },
+    { kind: 'DeleteMany', ids: [1, 2, 3, 4], flags: NO_SWITCH },
     { kind: 'InsertMany', items: [{ id: 3, doc: all(2) }], ordered: false },
     {
       kind: 'CreateMany',
@@ -505,7 +533,7 @@ export const createHarness = () => {
 
   // Runs a delete with preDelete vetoing when asked, and checks that preDelete got the matched
   // documents, whole, unless the hook is skipped or nothing matched, and that only the veto fails it.
-  const executeChecked = async (M: mongoose.Model<LawDoc>, call: Call, extra: Record<string, unknown>) => {
+  const executeChecked = async (M: mongoose.Model<LawDoc>, call: Call, extra: Record<string, unknown>, partial: boolean) => {
     const filter = deleteFilter(call)
     const matched = filter ? (await M.find(filter).lean().exec()).slice(0, call.kind === 'Delete' ? 1 : undefined).map(fieldsOf) : []
     const calls = predeleted.length
@@ -518,7 +546,7 @@ export const createHarness = () => {
     veto = false
     const hooked = filter !== undefined && 'flags' in call && !skipped(call.flags) && matched.length > 0
     expect(predeleted.slice(calls).map((docs) => bag(docs))).toEqual(hooked ? [bag(matched)] : [])
-    if (duplicate) expect(String(failure)).toMatch(/E11000/)
+    if (duplicate || partial) expect(String(failure)).toMatch(/E11000/)
     else expect(failure).toBe(hooked && call.kind === 'DeleteVetoed' ? VETO : undefined)
     return hooked
   }
@@ -535,12 +563,14 @@ export const createHarness = () => {
     const live = call.kind === 'Upsert' && before !== null
     const evsBefore = seen.length
     const errorsBefore = errors.length
-    const hooked = await executeChecked(M, call, extra)
+    const expected = call.kind === 'InsertMany' ? { ...call, items: accepted(call, new Set(fromList(states.state.store).map((row) => row.id))) } : call
+    const partial = call.kind === 'InsertMany' && expected.kind === 'InsertMany' && expected.items.length !== call.items.length
+    const hooked = await executeChecked(M, call, extra, partial)
     // Each model call is one write: a create of several documents fails once per document.
     let next = states.state
     let healthyNext = states.healthy
     let failed = 0
-    for (const modelCallOf of toModelCalls(call)) {
+    for (const modelCallOf of toModelCalls(expected)) {
       next = modelCall(modelCfg, modelOmit, next, modelCallOf)
       const healthyBefore = fromList(healthyNext.hist).length
       healthyNext = modelCall(healthyCfg, modelOmit, healthyNext, modelCallOf)

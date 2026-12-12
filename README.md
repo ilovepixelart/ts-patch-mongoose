@@ -201,9 +201,9 @@ For find-and-modify operations the plugin uses the returned ID to select the ori
 
 For lean inserts, use explicit `null` or leave the field out. Passing `undefined` can produce different values in MongoDB, event payloads and history, depending on the driver’s `ignoreUndefined` setting.
 
-The plugin records creates when `insertMany` succeeds. If MongoDB rejects a batch with a duplicate key, the call can fail after earlier inserts succeeded. Outside a transaction, an ordered batch can keep the prefix before the duplicate. An unordered batch can also keep later rows. The rejected call emits no create events and writes no history for those rows.
+When a duplicate key interrupts an ordered batch, MongoDB can keep the rows before the duplicate. An unordered batch can also keep later rows. The plugin preserves the original rejection and records creates for the reported successes it can verify on the primary. Successful batches need no extra reads.
 
-A bulk error can report inserted documents even when a transaction aborts. Check the committed data before reconciling a failed batch. If every successful insert must run the create hook independently, save documents individually. For all-or-nothing storage, abort the transaction on error and follow the transaction guidance below.
+On a partial failure, the plugin checks up to 1,000 candidate IDs per read outside the failed session. It skips inconsistent inserted counts and rows missing after rollback. Verification is best effort. A concurrent deletion or reuse of an ID can change what the check sees. Use a transaction and abort on error when the entire batch must succeed together.
 
 ## History for successful `updateMany` calls
 

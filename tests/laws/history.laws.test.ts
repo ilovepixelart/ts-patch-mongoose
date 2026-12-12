@@ -236,10 +236,7 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
     expect(updated).toEqual([])
   })
 
-  // Characterization: an ordered insertMany that stops at a duplicate _id stores the documents before
-  // it, but the error skips post('insertMany'), so none of them is in history or in an event. The law
-  // tests leave out inserts of a live id; with the defect fixed, drop both.
-  it('characterization: an ordered insertMany that stops at a duplicate _id records none of the documents it stored', async () => {
+  it('records the stored prefix of an ordered insertMany that stops at a duplicate _id', async () => {
     const { M, name } = models[0]
     await M.collection.deleteMany({})
     await history().deleteMany({})
@@ -255,8 +252,11 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
     const stored = await M.collection.find({}).toArray()
     const entries = await history().find({ modelName: name }).toArray()
     expect(stored.map((d) => idOf(d._id)).sort()).toEqual([1, 2])
-    expect(entries.map((h) => [h.op, idOf(h.collectionId)])).toEqual([['create', 2]])
-    expect(seen.map((e) => e.kind)).toEqual(['ECreated'])
+    expect(entries.map((h) => [h.op, idOf(h.collectionId)])).toEqual([
+      ['create', 2],
+      ['create', 1],
+    ])
+    expect(seen.map((e) => e.kind)).toEqual(['ECreated', 'ECreated'])
   })
 
   it('with an array path, an inserting upsert that sets nothing records the inserted document', async () => {
