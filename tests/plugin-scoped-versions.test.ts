@@ -118,6 +118,62 @@ describe('collection-scoped update versions', () => {
     expect(batches).toHaveBeenCalledTimes(2)
     expect(batches.mock.calls[1]?.[0]).toHaveLength(2)
   })
+  it('keeps one history row per writer when the same version loses a burst of races', async () => {
+    const writers = 50
+    const create = HistoryModel.create.bind(HistoryModel)
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let arrivals = 0
+    const inserts = vi.spyOn(HistoryModel, 'create').mockImplementation((async (...args: Parameters<typeof create>) => {
+      if (++arrivals === writers) release()
+      await ready
+      return create(...args)
+    }) as never)
+    await Promise.all(
+      Array.from({ length: writers }, (_, i) => {
+        const filter = { _id: ids[0] }
+        const update = { $inc: { n: i + 1 } }
+        return i % 2 ? A.updateOne(filter, update).exec() : A.findOneAndUpdate(filter, update, { returnDocument: 'after', upsert: true }).exec()
+      }),
+    )
+    expect((await A.findById(ids[0]).orFail()).n).toBe((writers * (writers + 1)) / 2)
+    expect(await versions(A.collection.name)).toEqual(Array.from({ length: writers }, (_, i) => i))
+    expect(inserts).toHaveBeenCalledTimes(2 * writers - 1)
+    expect(notify).toHaveBeenCalledTimes(writers)
+    expect(metadata).toHaveBeenCalledTimes(writers)
+    expect(onError).not.toHaveBeenCalled()
+  }, 30000)
+
+  it('releases the next retry when the first error handler throws', async () => {
+    const collision = Object.assign(new Error('index: unique_update_version dup key: conflict'), { code: 11000 })
+    const failure = new Error('history unavailable')
+    onError.mockImplementationOnce(() => {
+      throw failure
+    })
+    let release!: () => void
+    const ready = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const inserts = vi
+      .spyOn(HistoryModel, 'create')
+      .mockImplementationOnce(async () => {
+        await ready
+        throw collision
+      })
+      .mockImplementationOnce(async () => {
+        release()
+        throw collision
+      })
+      .mockRejectedValueOnce(failure)
+    const results = await Promise.allSettled([1, 2].map((n) => A.updateOne({ _id: ids[0] }, { $inc: { n } }).exec()))
+    expect(results.filter((r) => r.status === 'rejected')).toEqual([{ status: 'rejected', reason: failure }])
+    expect(inserts).toHaveBeenCalledTimes(4)
+    expect(await versions(A.collection.name)).toEqual([0])
+    expect(onError).toHaveBeenCalledExactlyOnceWith(failure)
+  })
+
   it('keeps all history from eight parallel writers starting without a create row', async () => {
     await Promise.all(Array.from({ length: 8 }, () => A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })))
     expect(await versions(A.collection.name)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])

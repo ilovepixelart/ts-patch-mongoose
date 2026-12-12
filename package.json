@@ -95,6 +95,7 @@
     "tools:build": "tsc -p tsconfig.tools.json",
     "test:tools": "npm run tools:build && node --test \".tool-build/tools/*.test.mjs\"",
     "bench:operator-cost": "npm run tools:build && node .tool-build/bench/operator-cost.mjs",
+    "bench:concurrent": "npm run tools:build && npm run build && node .tool-build/bench/concurrent-replay.mjs",
     "bench:version-writers": "npm run tools:build && node .tool-build/bench/version-writers.mjs"
   },
   "devDependencies": {
