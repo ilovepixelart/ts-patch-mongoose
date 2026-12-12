@@ -1,6 +1,6 @@
 import { applyUpdate } from '../assign-update'
-import { cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
-import { createPatch, updatePatch } from '../patch'
+import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
+import { createPatch, updatePatches } from '../patch'
 import { isMongoose6 } from '../version'
 
 import type { HydratedDocument, Model, MongooseQueryMiddleware, QueryOptions, Schema, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
@@ -105,6 +105,38 @@ const matchedUpdate = (op: string, options: QueryOptions, result: unknown): bool
   return true
 }
 
+// MongoDB evaluates positional predicates after casting. Read back by the original IDs,
+// since the write can change its own filter. Only copy fields targeted by this update.
+const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
+  const model = query.model as Model<T>
+  const roots = new Set<string>()
+  for (const fields of Object.values(query.getUpdate() as Record<string, object>)) {
+    for (const path of Object.keys(fields)) roots.add(path.split('.', 1)[0] as string)
+  }
+  for (const batch of chunk(originals, 500)) {
+    const ids = batch.map((doc) => doc._id)
+    const current = await model
+      .find({ _id: { $in: ids } } as never)
+      .read('primary')
+      .session(query.getOptions().session ?? null)
+      .lean()
+      .exec()
+    const byId = new Map(current.map((doc) => [String(doc._id), doc]))
+    const updates = []
+    for (const original of batch) {
+      const stored = byId.get(String(original._id))
+      if (!stored) continue
+      const updated = { ...original }
+      for (const root of roots) {
+        if (Object.hasOwn(stored, root)) Object.defineProperty(updated, root, { value: Reflect.get(stored, root), enumerable: true, configurable: true, writable: true })
+        else Reflect.deleteProperty(updated, root)
+      }
+      updates.push({ original, updated })
+    }
+    await updatePatches(opts, query._context, updates)
+  }
+}
+
 export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
   schema.pre(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
     const options = this.getOptions()
@@ -123,10 +155,18 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
       ignorePatchHistory: options.ignorePatchHistory as boolean,
     }
 
-    const updateQuery = this.getUpdate()
-    const { update, commands } = splitUpdateAndCommands(updateQuery)
-
-    const cursor = model.find(filter).setOptions(readOptions).cursor()
+    const read = model.find(filter).setOptions(readOptions)
+    if (options.arrayFilters?.length) {
+      // Hydration can invent different default subdocument IDs on each read.
+      this._context.filteredOriginals = (await read
+        .read('primary')
+        .session(options.session ?? null)
+        .lean()
+        .exec()) as HydratedDocument<T>[]
+      return
+    }
+    const { update, commands } = splitUpdateAndCommands(this.getUpdate())
+    const cursor = read.cursor()
     await cursor.eachAsync((doc: HydratedDocument<T>) => {
       const origDoc = doc.toObject(toObjectOptions) as HydratedDocument<T>
       const updated = replaceMethods.has(this.op ?? '') ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
@@ -140,12 +180,14 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     if (isHookIgnored(options)) return
     if (!this._context) return
 
-    const { pendingUpdates } = this._context
+    const { pendingUpdates, filteredOriginals } = this._context
+    delete this._context.filteredOriginals
+    if (filteredOriginals && matchedUpdate(this.op, options, result) && (this.op.startsWith('find') || (result as { modifiedCount?: number }).modifiedCount !== 0)) {
+      await recordFiltered<T>(this, opts, filteredOriginals)
+    }
     delete this._context.pendingUpdates
     if (pendingUpdates && matchedUpdate(this.op, options, result)) {
-      for (const { original, updated } of pendingUpdates) {
-        await updatePatch(opts, this._context, updated, original)
-      }
+      await updatePatches(opts, this._context, pendingUpdates)
     }
 
     if (!this._context.isNew) return

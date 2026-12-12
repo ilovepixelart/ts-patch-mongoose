@@ -124,8 +124,9 @@
         "update": 1
       },
       "with": {
-        "find": 101,
-        "insert": 100,
+        "aggregate": 1,
+        "find": 1,
+        "insert": 1,
         "update": 1
       }
     },
@@ -134,9 +135,10 @@
         "update": 1
       },
       "with": {
-        "find": 1001,
+        "aggregate": 2,
+        "find": 1,
         "getMore": 1,
-        "insert": 1000,
+        "insert": 2,
         "update": 1
       }
     },
@@ -542,8 +544,9 @@
         "update": 1
       },
       "with": {
-        "find": 101,
-        "insert": 100,
+        "aggregate": 1,
+        "find": 1,
+        "insert": 1,
         "update": 1
       }
     },
@@ -860,8 +863,9 @@
         "update": 1
       },
       "with": {
-        "find": 101,
-        "insert": 100,
+        "aggregate": 1,
+        "find": 1,
+        "insert": 1,
         "update": 1
       }
     },
@@ -1026,8 +1030,9 @@
         "update": 1
       },
       "with": {
-        "find": 101,
-        "insert": 100,
+        "aggregate": 1,
+        "find": 1,
+        "insert": 1,
         "update": 1
       }
     },
@@ -1330,8 +1335,9 @@
         "update": 1
       },
       "with": {
-        "find": 101,
-        "insert": 100,
+        "aggregate": 1,
+        "find": 1,
+        "insert": 1,
         "update": 1
       }
     },

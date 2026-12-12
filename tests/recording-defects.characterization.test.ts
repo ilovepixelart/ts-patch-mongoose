@@ -132,16 +132,6 @@ describe('characterization: recording defects', () => {
     expect(await recorded()).toEqual([])
   })
 
-  it('characterization: an arrayFilters update records nothing', async () => {
-    await seed()
-    await Item.updateOne({ sku: 'a' }, { $set: { 'lines.$[l].v': 7 } }, { arrayFilters: [{ 'l.k': 'p' }] })
-    expect((await Item.findOne({ sku: 'a' }).lean())?.lines).toEqual([
-      { k: 'p', v: 7 },
-      { k: 'q', v: 2 },
-    ])
-    expect(await recorded()).toEqual([])
-  })
-
   it('characterization: a $push at position 0 records the value as appended at the end', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, { $push: { tags: { $each: ['w'], $position: 0 } } })

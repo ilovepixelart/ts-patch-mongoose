@@ -28,6 +28,7 @@ export interface PatchContext<T> {
   collectionName: string
   isNew?: boolean
   createdDocs?: HydratedDocument<T>[]
+  filteredOriginals?: HydratedDocument<T>[]
   pendingUpdates?: { original: HydratedDocument<T>; updated: HydratedDocument<T> }[]
   deletedDocs?: HydratedDocument<T>[]
   ignoreEvent?: boolean

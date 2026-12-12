@@ -171,6 +171,12 @@ const Book = model('Book', BookSchema)
 export default Book
 ```
 
+## History for successful `updateMany` calls
+
+The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database. Concurrent writers can still choose the same next version for a document.
+
+History inserts are unordered. If MongoDB accepts only part of a batch, the plugin calls `onError` for each rejected row and does not retry the batch. An error without row details is reported once for the batch. Valid rows can succeed even when another row fails validation.
+
 ## Transactions
 
 The plugin reads documents and writes patch history outside the caller's transaction, so an aborted transaction keeps the history entries of the changes it attempted, and a document created earlier in the same transaction is not seen by the plugin. With `transactionAsyncLocalStorage` (mongoose 7.8 and later 7.x, and 8.4 and later), mongoose applies the transaction's session to the plugin's history operations, so their entries follow the transaction.

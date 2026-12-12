@@ -168,6 +168,90 @@ describe('history characterization (no session)', () => {
       expect(events).toEqual([{ name: UPDATED, data: { oldDoc: { _id: id, name: 'a', count: 0, __v: 0 }, doc: { _id: id, name: 'a', count: 3, __v: 0 }, patch: replace('/count', 0, 3) } }])
     })
 
+    it('uses two history commands per batch, including mixed initial versions and a partial last batch', async () => {
+      const first = await ItemModel.create({ name: 'first' })
+      await ItemModel.collection.insertMany(Array.from({ length: 500 }, (_, i) => ({ name: String(i), count: 0 })))
+      events.length = 0
+      const { commands } = recordCommands()
+      await ItemModel.updateMany({}, { $inc: { count: 1 } })
+      mongoose.set('debug', false)
+      expect(commands.filter((command) => command.startsWith('history.'))).toEqual(['history.aggregate', 'history.insertMany', 'history.aggregate', 'history.insertMany'])
+      const rows = await HistoryModel.find({ op: 'updateMany' }).lean()
+      expect(new Set(rows.map((row) => String(row.collectionId))).size).toBe(501)
+      expect(rows.filter((row) => row.version === 1).map((row) => String(row.collectionId))).toEqual([String(first._id)])
+      expect(rows.filter((row) => row.version === 0)).toHaveLength(500)
+      expect(events).toHaveLength(501)
+    })
+
+    it('skips all history commands for a no-op or events-only batch', async () => {
+      await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }])
+      events.length = 0
+      const { commands } = recordCommands()
+      await ItemModel.updateMany({}, { $set: { count: 0 } })
+      await ItemModel.updateMany({}, { $inc: { count: 1 } }).setOptions({ ignorePatchHistory: true })
+      expect(commands.filter((command) => command.startsWith('history.'))).toEqual([])
+      expect(events).toHaveLength(2)
+    })
+
+    it('reports a failed history insert once without retrying or duplicating events', async () => {
+      await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }])
+      events.length = 0
+      const error = new Error('write failed')
+      const insert = vi.spyOn(HistoryModel, 'insertMany').mockRejectedValueOnce(error)
+      await ItemModel.updateMany({}, { $inc: { count: 1 } })
+      expect(insert).toHaveBeenCalledOnce()
+      expect(onError).toHaveBeenCalledExactlyOnceWith(error)
+      expect(events).toHaveLength(2)
+      expect(await ItemModel.countDocuments({ count: 1 })).toBe(2)
+      expect(await HistoryModel.countDocuments({ op: 'updateMany' })).toBe(0)
+    })
+
+    it('uses the batch message when a flat driver error supplies only the index and code', async () => {
+      await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }])
+      const cause = Object.assign(new Error('batch rejected'), { writeErrors: [{ index: 1, code: 121 }] })
+      events.length = 0
+      vi.spyOn(HistoryModel, 'insertMany').mockRejectedValueOnce(cause)
+      await ItemModel.updateMany({}, { $inc: { count: 1 } })
+      expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: cause.message, cause, code: 121 }))
+      expect(events[1]?.data).toMatchObject({ doc: { _id: String(onError.mock.calls[0]?.[0].collectionId) } })
+    })
+
+    it('keeps successful rows and reports each rejected document on a partial server error', async () => {
+      await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }, { name: 'c' }])
+      events.length = 0
+      const index = await HistoryModel.collection.createIndex({ op: 1 }, { unique: true, partialFilterExpression: { op: 'updateMany' } })
+      try {
+        await ItemModel.updateMany({}, { $inc: { count: 1 } })
+        expect(onError).toHaveBeenCalledTimes(2)
+        const failedIds = new Set(
+          onError.mock.calls.map(([error]) => {
+            expect(error).toMatchObject({ code: 11000 })
+            return String(error.collectionId)
+          }),
+        )
+        expect(failedIds.size).toBe(2)
+        const stored = await HistoryModel.findOne({ op: 'updateMany' }).lean().orFail()
+        expect(failedIds.has(String(stored.collectionId))).toBe(false)
+        expect(await HistoryModel.countDocuments({ op: 'updateMany' })).toBe(1)
+        expect(events).toHaveLength(3)
+      } finally {
+        await HistoryModel.collection.dropIndex(index)
+      }
+    })
+
+    it('reports row validation failures without dropping valid history', async () => {
+      const schema = new Schema({ name: String, count: Number })
+      schema.plugin(patchHistoryPlugin, { getReason: (doc: unknown) => ((doc as Item).name === 'invalid' ? ({} as string) : 'valid'), onError })
+      const Row = model('ValidationItem', schema)
+      await Row.collection.insertMany([
+        { name: 'invalid', count: 0 },
+        { name: 'valid', count: 0 },
+      ])
+      await Row.updateMany({}, { $inc: { count: 1 } })
+      expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'ValidationError' }))
+      expect(await HistoryModel.find({ op: 'updateMany' }).lean()).toMatchObject([{ reason: 'valid', version: 0 }])
+    })
+
     it('updateMany stores one entry per matched document in cursor order with per-document versions', async () => {
       const [a, b, c] = await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }, { name: 'c' }])
       await ItemModel.updateOne({ _id: a?._id }, { $set: { count: 1 } })
@@ -378,6 +462,20 @@ describe('history characterization (no session)', () => {
         mongoose.set('transactionAsyncLocalStorage' as never, false as never)
       }
     }
+
+    it('rolls back batched history and data together when the ambient transaction aborts', () =>
+      withAsyncLocalStorage(async () => {
+        await ItemModel.insertMany([{ name: 'a' }, { name: 'b' }])
+        await expect(
+          mongoose.connection.transaction(async () => {
+            await ItemModel.updateMany({}, { $inc: { count: 1 } })
+            expect(await HistoryModel.countDocuments({ op: 'updateMany', version: 1 })).toBe(2)
+            throw new Error('abort batch')
+          }),
+        ).rejects.toThrow('abort batch')
+        expect(await ItemModel.countDocuments({ count: 0 })).toBe(2)
+        expect(await HistoryModel.countDocuments({ op: 'updateMany' })).toBe(0)
+      }))
 
     it('an aborted connection.transaction leaves neither the update nor its history', () =>
       withAsyncLocalStorage(async () => {
