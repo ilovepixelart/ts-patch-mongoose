@@ -1,4 +1,70 @@
 {
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version or version prefix), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
-  "entries": []
+  "entries": [
+    {
+      "scenario": "full/updateOne:binary-same/*",
+      "paths": ["$.history[0]", "$.events[0]", "$.getterCalls[*]"],
+      "reason": "Suppress history, callbacks and events when the cast value is unchanged."
+    },
+    {
+      "scenario": "full/updateOne:date-same-instant/*",
+      "paths": ["$.history[0]", "$.events[0]", "$.getterCalls[*]"],
+      "reason": "Suppress history, callbacks and events when the cast value is unchanged."
+    },
+    {
+      "scenario": "full/updateOne:date-offset/*",
+      "paths": [
+        "$.history[0].patch[1].value",
+        "$.events[0].payload.patch.value[1].value",
+        "$.events[0].payload.doc.value.at",
+        "$.getterCalls[*].arg.value.at"
+      ],
+      "reason": "Use the cast Date and its canonical UTC representation."
+    },
+    {
+      "scenario": "full/updateOne:decimal-inc/*",
+      "paths": [
+        "$.history[0].patch[*].path",
+        "$.history[0].patch[*].value",
+        "$.events[0].payload.patch.value[*].path",
+        "$.events[0].payload.patch.value[*].value",
+        "$.events[0].payload.doc.value.price",
+        "$.getterCalls[*].arg.value.price"
+      ],
+      "reason": "Record the stored Decimal128 result and patch its decimal digits."
+    },
+    {
+      "scenario": "full/updateOne:long-inc/*",
+      "paths": [
+        "$.history[0].patch[1].value",
+        "$.events[0].payload.patch.value[1].value",
+        "$.events[0].payload.doc.value.bigs[0]",
+        "$.getterCalls[*].arg.value.bigs[0]"
+      ],
+      "reason": "Use the exact stored BigInt after the increment.",
+      "mongoose": 7
+    },
+    {
+      "scenario": "full/updateOne:long-inc/*",
+      "paths": [
+        "$.history[0].patch[1].value",
+        "$.events[0].payload.patch.value[1].value",
+        "$.events[0].payload.doc.value.bigs[0]",
+        "$.getterCalls[*].arg.value.bigs[0]"
+      ],
+      "reason": "Use the exact stored BigInt after the increment.",
+      "mongoose": 8
+    },
+    {
+      "scenario": "full/updateOne:long-inc/*",
+      "paths": [
+        "$.history[0].patch[1].value",
+        "$.events[0].payload.patch.value[1].value",
+        "$.events[0].payload.doc.value.bigs[0]",
+        "$.getterCalls[*].arg.value.bigs[0]"
+      ],
+      "reason": "Use the exact stored BigInt after the increment.",
+      "mongoose": 9
+    }
+  ]
 }

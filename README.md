@@ -193,7 +193,9 @@ Adding the first visible field or removing the last one produces a patch even wh
 
 ## Updates evaluated by MongoDB
 
-For pushes and set additions to subdocument arrays, Mixed, Map and unknown paths, positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
+For `$inc` and `$mul` on Decimal128 and BigInt fields, dotted `$set` assignments to Date and Buffer fields, pushes and set additions to subdocument arrays, Mixed, Map and unknown paths, positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
+
+Top-level Date and Buffer `$set` assignments use Mongoose’s cast values without an extra query. Patches use UTC timestamps and base64 strings. Assigning an equivalent instant or identical bytes produces no change for that field.
 
 Run `npm run bench:operator-cost` after building to measure one and 100 matching documents and verify the resulting events and history counts.
 

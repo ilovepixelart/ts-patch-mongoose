@@ -11,9 +11,14 @@ import type { HookContext, PluginOptions } from '../types'
 const updateMethods = ['update', 'updateOne', 'replaceOne', 'updateMany', 'findOneAndUpdate', 'findOneAndReplace', 'findByIdAndUpdate']
 const replaceMethods = new Set(['replaceOne', 'findOneAndReplace'])
 
-const trackChangedFields = (fields: Record<string, unknown> | undefined, updated: Record<string, unknown>, changed: Map<string, unknown>): void => {
+const castAssignment = (type: string | undefined) => type === 'Date' || type === 'Buffer'
+
+const trackChangedFields = <T>(schema: Schema<T>, operator: string, fields: Record<string, unknown> | undefined, updated: Record<string, unknown>, changed: Map<string, unknown>): void => {
   if (!fields) return
   for (const key of Object.keys(fields)) {
+    // Keep the value cast by document.set() for typed assignments. Reapplying
+    // the input would replace the Date or BSON Binary with a string or Buffer.
+    if (operator === '$set' && castAssignment(schema.path(key)?.instance)) continue
     const [root = key] = key.split('.')
     changed.set(root, updated[root])
   }
@@ -27,7 +32,7 @@ export const assignUpdate = <T>(document: HydratedDocument<T>, update: UpdateQue
     const [op = ''] = Object.keys(command)
     const fields = command[op] as Record<string, unknown> | undefined
     updated = applyUpdate(updated, command)
-    trackChangedFields(fields, updated, changedByCommand)
+    trackChangedFields(document.schema, op, fields, updated, changedByCommand)
   }
 
   const doc = document.set(updated).toObject(toObjectOptions) as HydratedDocument<T> & { createdAt?: Date }
@@ -163,11 +168,35 @@ const serverEvaluated = (operator: string, value: unknown): boolean => {
   return operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)
 }
 
+// MongoDB evaluates decimal and 64-bit arithmetic without JS Number rounding.
+// Read both snapshots with the same Long representation, including array elements.
+const arithmeticOptions = <T>(schema: Schema<T>, update: unknown) => {
+  if (!isObjectLike(update)) return
+  let decimal = false
+  for (const fields of [update.$inc, update.$mul]) {
+    if (!isObjectLike(fields)) continue
+    for (const path of Object.keys(fields)) {
+      const concrete = path.includes('$')
+        ? path
+            .split('.')
+            .map((part) => (part.startsWith('$') ? '0' : part))
+            .join('.')
+        : path
+      const type = schema.path(concrete)?.instance
+      if (type === 'BigInt') return { useBigInt64: true }
+      if (type === 'Decimal128') decimal = true
+    }
+  }
+  return decimal ? {} : undefined
+}
+
 const operatorNeedsReadback = <T>(schema: Schema<T>, operator: string, fields: unknown): boolean => {
   if (!operator.startsWith('$')) return dynamicPath(schema, operator)
   if (!isObjectLike(fields)) return false
   for (const [path, value] of Object.entries(fields)) {
     if (dynamicPath(schema, path)) return true
+    // A sibling update can restore the entire uncast root during simulation.
+    if (operator === '$set' && path.includes('.') && castAssignment(schema.path(path)?.instance)) return true
     if (path.split('.').some((part) => part === '$' || part === '$[]')) return true
     // Mongoose generates subdocument IDs and defaults when it casts the write.
     if ((operator === '$push' || operator === '$addToSet') && schema.path(path) instanceof Schema.Types.DocumentArray) return true
@@ -215,6 +244,7 @@ const eventSnapshot = <T>(model: Model<T>, roots: Set<string> | undefined) => {
 const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
   const model = query.model as Model<T>
   const roots = changedRoots(query.getUpdate())
+  const readOptions = { ...sessionOptions(query.getOptions()), ...arithmeticOptions(model.schema, query.getUpdate()) }
   if (!query.getOptions().arrayFilters?.length) query._context.eventSnapshot = eventSnapshot(model, roots)
   const single = isSingle(query.op)
   const candidates: Updates<T> = []
@@ -224,7 +254,7 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
       .find({ _id: { $in: ids } } as never)
       .batchSize(ids.length + 1)
       .read('primary')
-      .setOptions(sessionOptions(query.getOptions()))
+      .setOptions(readOptions)
       .lean()
       .exec()
     const byId = new Map(current.map((doc) => [String(doc._id), doc]))
@@ -270,7 +300,9 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     }
 
     const read = model.find(filter).setOptions(readOptions)
-    if (options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
+    const arithmetic = arithmeticOptions(model.schema, this.getUpdate())
+    if (arithmetic || options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
+      if (arithmetic) read.setOptions(arithmetic)
       // Hydration can invent different default subdocument IDs on each read.
       this._context.filteredOriginals = await read.read('primary').lean<HydratedDocument<T>[]>().exec()
       return
