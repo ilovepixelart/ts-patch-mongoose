@@ -156,12 +156,18 @@ type BatchFailure = Error & {
 
 const insertUpdates = async (rows: History[], onError: (error: Error) => void): Promise<void> => {
   // Aggregation does not cast IDs. Match the history schema and its collectionId/version index.
-  const ids = rows.map((row) => HistoryModel.schema.path('collectionId').cast(row.collectionId))
+  const ids = rows.map(({ collectionId }) => HistoryModel.castObject({ collectionId }).collectionId)
   const latest = await HistoryModel.aggregate<{ _id: Types.ObjectId; version: number }>([{ $match: { collectionId: { $in: ids } } }, { $sort: { collectionId: 1, version: -1 } }, { $group: { _id: '$collectionId', version: { $first: '$version' } } }])
     .option({ batchSize: updateBatchSize + 1 })
     .exec()
   const versions = new Map(latest.map((entry) => [String(entry._id), entry.version + 1]))
-  for (const [index, row] of rows.entries()) row.version = versions.get(String(ids[index])) ?? 0
+  // Set timestamps before insertMany adds __v to preserve the field order of create().
+  const now = new Date()
+  for (const [index, row] of rows.entries()) {
+    row.version = versions.get(String(ids[index])) ?? 0
+    row.createdAt = now
+    row.updatedAt = now
+  }
 
   // An unordered write may already have persisted some rows. Never replay the batch.
   const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch((error: BatchFailure) => {

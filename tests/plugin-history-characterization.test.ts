@@ -180,6 +180,7 @@ describe('history characterization (no session)', () => {
       expect(new Set(rows.map((row) => String(row.collectionId))).size).toBe(501)
       expect(rows.filter((row) => row.version === 1).map((row) => String(row.collectionId))).toEqual([String(first._id)])
       expect(rows.filter((row) => row.version === 0)).toHaveLength(500)
+      expect(Object.keys(rows[0] ?? {}).slice(-3)).toEqual(['createdAt', 'updatedAt', '__v'])
       expect(events).toHaveLength(501)
     })
 

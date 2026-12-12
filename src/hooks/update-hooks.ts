@@ -158,11 +158,11 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const read = model.find(filter).setOptions(readOptions)
     if (options.arrayFilters?.length) {
       // Hydration can invent different default subdocument IDs on each read.
-      this._context.filteredOriginals = (await read
+      this._context.filteredOriginals = await read
         .read('primary')
         .session(options.session ?? null)
-        .lean()
-        .exec()) as HydratedDocument<T>[]
+        .lean<HydratedDocument<T>[]>()
+        .exec()
       return
     }
     const { update, commands } = splitUpdateAndCommands(this.getUpdate())
