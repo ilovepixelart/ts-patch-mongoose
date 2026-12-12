@@ -135,7 +135,7 @@ try {
       const docs = makeDocs(cell.size, 2048)
       await Promise.all([data.deleteMany({}), history.deleteMany({}), counters.deleteMany({}), outbox.deleteMany({})])
       await data.insertMany(docs)
-      await history.insertMany(docs.map((doc) => ({ collectionId: doc._id, version: 0 })))
+      await history.insertMany(docs.map((doc) => ({ collectionName: data.collectionName, collectionId: doc._id, version: 0 })))
       if (cell.mode === 'primitive') await counters.insertOne({ collection: 'items', document: docs[0]._id, version: 0 })
       commits = 0
       events = 0
