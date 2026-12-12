@@ -1,11 +1,11 @@
-import { isEmpty, toObjectOptions } from './helpers'
+import { chunk, isEmpty, toObjectOptions } from './helpers'
 import { deleteHooksInitialize } from './hooks/delete-hooks'
 import { saveHooksInitialize } from './hooks/save-hooks'
 import { updateHooksInitialize } from './hooks/update-hooks'
 import { createPatch, deletePatch } from './patch'
 import { isMongooseLessThan7, isMongooseLessThan8 } from './version'
 
-import type { HydratedDocument, Model, Schema } from 'mongoose'
+import type { HydratedDocument, Model, Schema, Types } from 'mongoose'
 import type { PatchContext, PluginOptions } from './types'
 
 const remove = isMongooseLessThan7 ? 'remove' : 'deleteOne'
@@ -22,15 +22,41 @@ export const patchHistoryPlugin = <T>(schema: Schema<T>, opts: PluginOptions<T>)
   updateHooksInitialize(schema, opts)
   deleteHooksInitialize(schema, opts)
 
-  schema.post('insertMany', async function (docs) {
-    const context = {
+  const recordCreates = (model: Model<T>, docs: HydratedDocument<T>[]) =>
+    createPatch(opts, {
       op: 'create',
-      modelName: opts.modelName ?? this.modelName,
-      collectionName: opts.collectionName ?? this.collection.collectionName,
-      createdDocs: docs as unknown as HydratedDocument<T>[],
-    }
+      modelName: opts.modelName ?? model.modelName,
+      collectionName: opts.collectionName ?? model.collection.collectionName,
+      createdDocs: docs,
+    })
 
-    await createPatch(opts, context)
+  schema.post('insertMany', async function (docs) {
+    await recordCreates(this, docs as unknown as HydratedDocument<T>[])
+  })
+
+  const recover = async (model: Model<T>, docs: HydratedDocument<T>[]) => {
+    // Even a rolled-back transaction can report an inserted prefix. Verify
+    // candidate IDs on the primary outside the failed session.
+    for (const batch of chunk(docs, 1000)) {
+      const ids = batch.map((doc) => doc._id as Types.ObjectId)
+      const rows = await model.collection.find({ _id: { $in: ids } }, { projection: { _id: 1 }, readPreference: 'primary' }).toArray()
+      const present = new Set(rows.map((row) => String(row._id)))
+      await recordCreates(
+        model,
+        batch.filter((doc) => present.has(String(doc._id))),
+      )
+    }
+  }
+
+  // Use callback middleware across Mongoose 6–9. Returning a promise as well
+  // as calling next(error) leaves the callback rejection unhandled on 9.
+  schema.post('insertMany', function (this: Model<T>, error: Error, _docs: unknown, next: (error: Error) => void) {
+    const { insertedDocs, result } = error as Error & { insertedDocs?: HydratedDocument<T>[]; result?: { insertedCount?: number } }
+    if (!Array.isArray(insertedDocs) || insertedDocs.length !== result?.insertedCount || (opts.patchHistoryDisabled && !opts.eventCreated)) return next(error)
+    const finish = () => next(error)
+    void recover(this, insertedDocs)
+      .catch(opts.onError ?? console.error)
+      .then(finish, finish)
   })
 
   /* v8 ignore start */
