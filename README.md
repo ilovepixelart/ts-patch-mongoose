@@ -177,6 +177,12 @@ The plugin reads matching documents on the primary before deletion. It uses the 
 
 Concurrent writes can change the target after the hook runs. The plugin skips history and events for a missing result or a mismatched deletion count. If a different ID comes back, it uses the returned document when unprojected and skips a projected replacement. An excluded ID or an unchanged count can hide a substitution. These checks cannot undo work already performed by the hook. For atomic cascades, use a transaction and pass the same session to the parent delete and all writes inside the hook.
 
+## Updates evaluated by MongoDB
+
+For positional updates (`$`, `$[]`, `arrayFilters`), object predicates in `$pull` other than numeric `$nin`, and `$push` with `$sort`, `$slice` or `$position`, the plugin reads back the affected fields by original document ID. Aggregation pipelines can replace a whole document, so the plugin compares the full visible snapshots. Readback adds one query per batch of up to 500 IDs. A concurrent write to the same fields can appear in the change. Use a transaction when the snapshots must be isolated.
+
+Run `node bench/operator-cost.mjs` after building to measure one and 100 matching documents and verify the resulting events and history counts.
+
 ## Single-document update targets
 
 For find-and-modify operations the plugin uses the returned ID to select the original snapshot. When a single write matches several candidates and returns no ID, the plugin checks the stored values against the candidate changes. This can require additional reads. If competing writers leave several plausible targets, the plugin skips recording the ambiguous change. Prefer a unique filter for reliable attribution.

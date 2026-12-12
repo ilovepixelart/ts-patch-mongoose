@@ -90,7 +90,7 @@ const shouldReplaceForMax = (current: unknown, candidate: unknown): boolean => {
 }
 
 // Only predict standalone numeric membership. Other predicates can require casting or collation.
-const numericAllowList = (matcher: unknown): Set<unknown> | undefined => {
+export const numericAllowList = (matcher: unknown): Set<unknown> | undefined => {
   if (typeof matcher !== 'object' || matcher === null || !('$nin' in matcher) || Object.keys(matcher).length !== 1) return
   const values = matcher.$nin
   return Array.isArray(values) && values.every(Number.isFinite) ? new Set(values) : undefined
