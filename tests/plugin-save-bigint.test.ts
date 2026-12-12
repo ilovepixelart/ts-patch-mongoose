@@ -69,6 +69,39 @@ describe.skipIf(!supported)('BSON Long values', () => {
     expect(event.mock.calls[0][0].doc.total).toBe(value)
   })
 
+  it('preserves scalar and indexed Long arithmetic across the safe integer boundary', async () => {
+    const { _id } = await seed()
+    await Item.updateMany({ _id }, { $inc: { total: 1n, 'amounts.0': 1n }, $mul: { 'amounts.1': 2n } })
+    const stored = await Item.collection.findOne({ _id }, { promoteLongs: false })
+    expect(stored?.total.toString()).toBe('9007199254740994')
+    expect(stored?.amounts.map(String)).toEqual(['6', '-18014398509481986'])
+    const row = await HistoryModel.findOne({ collectionId: _id, op: 'updateMany' }).lean()
+    expect(row?.patch).toEqual(
+      expect.arrayContaining([
+        { op: 'test', path: '/total', value: '9007199254740993' },
+        { op: 'replace', path: '/total', value: '9007199254740994' },
+        { op: 'test', path: '/amounts/0', value: '5' },
+        { op: 'replace', path: '/amounts/0', value: '6' },
+        { op: 'test', path: '/amounts/1', value: '-9007199254740993' },
+        { op: 'replace', path: '/amounts/1', value: '-18014398509481986' },
+      ]),
+    )
+    expect(event).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patch: row?.patch }))
+    expect(event.mock.calls[0][0].doc.amounts).toStrictEqual([6n, -18014398509481986n])
+  })
+
+  it('keeps native Long values in filtered positional increments', async () => {
+    const { _id } = await seed()
+    await Item.updateOne({ _id }, { $inc: { 'amounts.$[amount]': 1n } }, { arrayFilters: [{ amount: { $lt: 0n } }] })
+    const stored = await Item.collection.findOne({ _id }, { promoteLongs: false })
+    expect(stored?.amounts.map(String)).toEqual(['5', '-9007199254740992'])
+    expect(event.mock.calls[0][0].doc.amounts).toEqual([5n, -9007199254740992n])
+    expect((await HistoryModel.findOne({ collectionId: _id, op: 'updateOne' }).lean())?.patch).toEqual([
+      { op: 'test', path: '/amounts/1', value: '-9007199254740993' },
+      { op: 'replace', path: '/amounts/1', value: '-9007199254740992' },
+    ])
+  })
+
   it('uses exact decimal strings on both sides of a patch', async () => {
     const doc = await seed()
     doc.set('total', 9007199254740994n)

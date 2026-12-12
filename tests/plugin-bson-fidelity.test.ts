@@ -95,6 +95,84 @@ describe('BSON values across the store, history and events', () => {
     expect(JSON.stringify(event.mock.calls[0][0].doc.price)).toBe(JSON.stringify(stored?.price))
   })
 
+  it.each(['$inc', '$mul'])('reads the exact Decimal128 result for %s', async (operator) => {
+    const price = Types.Decimal128.fromString('9007199254740993.55')
+    const { _id } = await Item.create({ price })
+    event.mockClear()
+    const operand = Types.Decimal128.fromString(operator === '$inc' ? '0.01' : '2')
+    await Item.updateOne({ _id }, { [operator]: { price: operand } })
+    const stored = await Item.collection.findOne({ _id })
+    const expected = operator === '$inc' ? '9007199254740993.56' : '18014398509481987.10'
+    expect(stored?.price.toString()).toBe(expected)
+    const patch = [
+      { op: 'test', path: '/price/$numberDecimal', value: price.toString() },
+      { op: 'replace', path: '/price/$numberDecimal', value: expected },
+    ]
+    expect((await HistoryModel.findOne({ collectionId: _id, op: 'updateOne' }).lean())?.patch).toEqual(patch)
+    expect(event).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patch }))
+    expect(event.mock.calls[0][0].doc.price.toString()).toBe(expected)
+  })
+
+  it('does not emit a creation when a date upsert disappears before fallback lookup', async () => {
+    const transient = new Schema({ at: Date })
+    const _id = new Types.ObjectId()
+    let deleted = 0
+    transient.post('findOneAndUpdate', async function () {
+      deleted = (await this.model.collection.deleteOne({ _id })).deletedCount
+    })
+    transient.plugin(patchHistoryPlugin, { eventCreated: 'bson' })
+    const Temporary = model('TransientBson', transient)
+    const result = await Temporary.findOneAndUpdate({ _id }, { $set: { at: '2025-01-02T01:02:03.457+02:00' } }, { upsert: true, returnDocument: 'before' })
+    expect(result).toBeNull()
+    expect(deleted).toBe(1)
+    expect(event).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments({ collectionId: _id })).toBe(0)
+  })
+
+  it('keeps equivalent offset dates and identical bytes silent', async () => {
+    const { at, bytes } = sample()
+    const { _id } = await Item.create({ at, bytes })
+    event.mockClear()
+    for (const fields of [{ at: '2025-01-02T01:02:03.456+02:00' }, { bytes: Buffer.from(bytes) }]) {
+      const result = await Item.updateOne({ _id }, { $set: fields })
+      expect(result.modifiedCount).toBe(0)
+      expect(event).not.toHaveBeenCalled()
+    }
+    expect(await HistoryModel.countDocuments({ collectionId: _id })).toBe(1)
+  })
+
+  it('records the cast date and binary bytes for changed assignments', async () => {
+    const { at, bytes } = sample()
+    const { _id } = await Item.create({ at, bytes })
+    event.mockClear()
+    const next = Buffer.from([255, 0, 130])
+    await Item.updateOne({ _id }, { $set: { at: '2025-01-02T01:02:03.457+02:00', bytes: next } })
+    const stored = await Item.collection.findOne({ _id })
+    const entry = await HistoryModel.findOne({ collectionId: _id, op: 'updateOne' }).lean()
+    expect(entry?.patch).toEqual(
+      expect.arrayContaining([
+        { op: 'test', path: '/at', value: at.toISOString() },
+        { op: 'replace', path: '/at', value: stored?.at.toISOString() },
+        { op: 'test', path: '/bytes', value: bytes.toString('base64') },
+        { op: 'replace', path: '/bytes', value: next.toString('base64') },
+      ]),
+    )
+    expect(event).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ patch: entry?.patch }))
+    expect(event.mock.calls[0][0].doc.at).toEqual(stored?.at)
+    expect(event.mock.calls[0][0].doc.bytes).toEqual(stored?.bytes)
+  })
+
+  it('keeps a nested date cast when the same command edits a sibling', async () => {
+    const { owner, at } = sample()
+    const { _id } = await Item.create({ legs: [{ owner, at }] })
+    event.mockClear()
+    const nextOwner = new Types.ObjectId()
+    await Item.updateOne({ _id }, { $set: { 'legs.0.at': '2025-01-02T01:02:03.457+02:00', 'legs.0.owner': nextOwner } })
+    const stored = await Item.collection.findOne({ _id })
+    expect(event.mock.calls[0][0].doc.legs).toEqual(stored?.legs)
+    expect((await HistoryModel.findOne({ collectionId: _id, op: 'updateOne' }).lean())?.patch).toContainEqual({ op: 'replace', path: '/legs/0/at', value: '2025-01-01T23:02:03.457Z' })
+  })
+
   it('records the generated leg ID and the cast owner and date from the stored array', async () => {
     const { owner, at } = sample()
     const { insertedId: _id } = await Item.collection.insertOne({ legs: [] })
