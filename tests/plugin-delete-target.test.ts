@@ -178,6 +178,15 @@ describe('delete target', () => {
     expect(event).toHaveBeenCalledTimes(2)
   })
 
+  it('suppresses incomplete batch history when a late insert raises the deletion count', async () => {
+    late = true
+    const result = await Item.deleteMany({})
+    expect(result.deletedCount).toBe(3)
+    expect(preDelete).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.objectContaining({ rank: 1 }), expect.objectContaining({ rank: 2 })]))
+    expect(event).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
   it('retains confirmed deletes when earlier middleware removes the count', async () => {
     stripCount = true
     await Item.deleteMany({ rank: 1 })
