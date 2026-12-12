@@ -878,21 +878,24 @@ def Laws.name_option_wins(n, m):
 
 # ---- history TTL ----
 
-# ttl_whole_seconds_set on an existing index: kept when its seconds are the input's, replaced otherwise.
-def tws_kept(b: Bool, +s: Nat, +e: Nat, q: {Nat.is_eq(s, e) == b : Bool}) -> {Tt.kept(b, s, e) == Tt.R{Tt.Ttl{s}, False{}} : Tt.Outcome}:
-  match b:
+def Laws.ttl_whole_seconds_set(i, p):
+  {==}
+
+def Laws.ttl_disabled_stays_disabled(neg, frac):
+  match neg:
     case True{}:
-      %is_eq_true_eq(s, e, q) : {Tt.R{Tt.Ttl{_}, False{}} == Tt.R{Tt.Ttl{s}, False{}} : Tt.Outcome}
       {==}
     case False{}:
       {==}
 
-def Laws.ttl_whole_seconds_set(i, p):
-  match i:
-    case Tt.NoIndex{}:
-      {==}
-    case Tt.Ttl{+e}:
-      tws_kept(Nat.is_eq(1n+p, e), 1n+p, e, {==})
+def Laws.ttl_preserves_empty(i):
+  {==}
+
+def Laws.ttl_preserves_invalid(i):
+  {==}
+
+def Laws.ttl_preserves_toolong(i):
+  {==}
 
 def Laws.ttl_whole_seconds_idempotent(i, p):
   %Equal.sym(Tt.Outcome, Tt.ttl(i, Tt.Millis{False{}, 1n+p, False{}}), Tt.R{Tt.Ttl{1n+p}, False{}}, Laws.ttl_whole_seconds_set(i, p)) : {Tt.ttl(Tt.index_of(_), Tt.Millis{False{}, 1n+p, False{}}) == _ : Tt.Outcome}

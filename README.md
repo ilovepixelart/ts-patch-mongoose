@@ -98,6 +98,10 @@ import { BOOK_CREATED, BOOK_UPDATED, BOOK_DELETED } from '../constants/events'
 // This will determine how long you want to keep patch history.
 // You don't need to use this global config in case you want to keep patch history forever.
 // Execute this method after you connected to your database somewhere in your application.
+// Durations use whole seconds, rounded down. Pass 0 to disable expiry.
+// Negative and subsecond durations also disable expiry. Repeating this is safe.
+// Invalid or over-limit durations report an error and leave the index unchanged.
+// Updating an existing TTL requires MongoDB collMod permission.
 // Optional second argument for custom error handling
 setPatchHistoryTTL('1 month', (error) => console.error('TTL setup failed:', error))
 

@@ -2,6 +2,43 @@
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
   "entries": [
     {
+      "scenario": "history/ttl-steps",
+      "paths": [
+        "$[8].index",
+        "$[8].onError[0].name",
+        "$[8].onError[0].message",
+        "$[8].onError[0].codeName"
+      ],
+      "reason": "Reject invalid TTL before changing the existing index and report a RangeError."
+    },
+    {
+      "scenario": "history/ttl-inputs",
+      "paths": [
+        "$[42].onError[0]",
+        "$[44].expireAfterSeconds",
+        "$[45].onError[0].name",
+        "$[45].onError[0].message",
+        "$[45].onError[0].codeName",
+        "$[46].onError[0].name",
+        "$[46].onError[0].message",
+        "$[46].onError[0].codeName",
+        "$[47].onError[0].name",
+        "$[47].onError[0].message",
+        "$[47].onError[0].codeName",
+        "$[48].onError[0].name",
+        "$[48].onError[0].message",
+        "$[48].onError[0].codeName",
+        "$[49].onError[0].name",
+        "$[49].onError[0].message",
+        "$[49].onError[0].codeName",
+        "$[50].onError[0].name",
+        "$[50].onError[0].message",
+        "$[50].onError[0].codeName"
+      ],
+      "reason": "Disable negative and subsecond expiry consistently and validate malformed or over-limit durations before index creation."
+    },
+
+    {
       "scenario": "*/save:existing/*",
       "mongoose": 7,
       "paths": ["$.events[*].payload.oldDoc.value.bigs[*]"],

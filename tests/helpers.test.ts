@@ -5,9 +5,13 @@ import { cloneDeep, isEmpty, isObjectLike, setPatchHistoryTTL } from '../src/hel
 import { HistoryModel } from '../src/model'
 import { ms } from '../src/ms'
 
+const command = vi.hoisted(() => vi.fn())
+
 vi.mock('../src/model', () => ({
   HistoryModel: {
+    db: { db: { command } },
     collection: {
+      name: 'history',
       indexes: vi.fn(),
       dropIndex: vi.fn(),
       createIndexes: vi.fn(),
@@ -58,18 +62,49 @@ describe('useTTL', () => {
     expect(createIndexesSpy).not.toHaveBeenCalled()
   })
 
-  it('should drop and recreate the index if TTL is different', async () => {
-    const ttlBefore = '1h'
-    const ttlAfter = '2h'
+  it('changes expiry in place and reports a command failure without dropping the old index', async () => {
+    indexes.mockResolvedValue([{ name, expireAfterSeconds: 3600 }])
+    const error = new Error('denied')
+    command.mockRejectedValueOnce(error)
+    const onError = vi.fn()
+    await setPatchHistoryTTL('2h', onError)
+    expect(command).toHaveBeenCalledWith({ collMod: 'history', index: { name, expireAfterSeconds: 7200 } })
+    expect(onError).toHaveBeenCalledWith(error)
+    expect(dropIndexSpy).not.toHaveBeenCalled()
+    expect(createIndexesSpy).not.toHaveBeenCalled()
+  })
 
-    const expireAfterSecondsBefore = ms(ttlBefore) / 1000
-    const expireAfterSecondsAfter = ms(ttlAfter) / 1000
+  it('reports a disconnected database without dropping the old index', async () => {
+    indexes.mockResolvedValue([{ name, expireAfterSeconds: 3600 }])
+    const onError = vi.fn()
+    const db = HistoryModel.db.db
+    try {
+      Reflect.set(HistoryModel.db, 'db', undefined)
+      await setPatchHistoryTTL('2h', onError)
+      expect(onError).toHaveBeenCalledWith(new Error('History database disconnected'))
+      expect(dropIndexSpy).not.toHaveBeenCalled()
+    } finally {
+      Reflect.set(HistoryModel.db, 'db', db)
+    }
+  })
 
-    indexes.mockResolvedValue([{ name, expireAfterSeconds: expireAfterSecondsBefore }])
+  it('rejects overflow before contacting the database and accepts the maximum TTL', async () => {
+    const onError = vi.fn()
+    await setPatchHistoryTTL(2147483648000, onError)
+    expect(onError).toHaveBeenCalledWith(expect.any(RangeError))
+    expect(indexes).not.toHaveBeenCalled()
+    indexes.mockResolvedValue([])
+    await setPatchHistoryTTL(2147483647000, onError)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(createIndexesSpy).toHaveBeenCalledWith([{ key: { createdAt: 1 }, expireAfterSeconds: 2147483647, name }])
+  })
 
-    await setPatchHistoryTTL(ttlAfter)
-    expect(dropIndexSpy).toHaveBeenCalledWith(name)
-    expect(createIndexesSpy).toHaveBeenCalledWith([{ key: { createdAt: 1 }, expireAfterSeconds: expireAfterSecondsAfter, name }])
+  it('compares fractional durations using stored whole seconds', async () => {
+    indexes.mockResolvedValue([{ name, expireAfterSeconds: 1 }])
+    await setPatchHistoryTTL('1.5s')
+    expect(command).not.toHaveBeenCalled()
+    expect(dropIndexSpy).not.toHaveBeenCalled()
+    expect(createIndexesSpy).not.toHaveBeenCalled()
   })
 
   it('should create the index if it does not exist', async () => {
