@@ -1,0 +1,56 @@
+// Use a separate process for each built package. --legacy permits duplicate versions.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { MongoMemoryReplSet } from 'mongodb-memory-server'
+import mongoose from 'mongoose'
+import { createMeter, median } from './measure.mjs'
+
+const { values } = parseArgs({ options: { build: { type: 'string', default: 'dist/index.cjs' }, legacy: { type: 'boolean', default: false } } })
+const { patchHistoryPlugin, patchEventEmitter } = createRequire(import.meta.url)(resolve(values.build))
+const repl = await MongoMemoryReplSet.create({ binary: { version: '8.2.6' }, replSet: { count: 1 } })
+try {
+  const db = 'version_writers'
+  await mongoose.connect(repl.getUri(db), { monitorCommands: true, writeConcern: { w: 1, journal: false } })
+  const schema = new mongoose.Schema({ n: Number })
+  const errors = []
+  schema.plugin(patchHistoryPlugin, { eventUpdated: 'change', onError: (error) => errors.push(error) })
+  const Item = mongoose.model('Writer', schema)
+  const History = mongoose.model('History')
+  await Promise.all([Item.init(), History.init()])
+  const meter = createMeter(mongoose.connection.getClient(), db)
+  let events = 0
+  patchEventEmitter.on('change', () => events++)
+  for (const [writers, documents] of [
+    [1, 1],
+    [8, 8],
+    [8, 1],
+  ]) {
+    const ms = [],
+      commands = []
+    let duplicates = 0
+    for (let round = -3; round < 15; round++) {
+      await Promise.all([Item.collection.deleteMany({}), History.collection.deleteMany({})])
+      const docs = await Item.insertMany(Array.from({ length: documents }, () => ({ n: 0 })))
+      events = 0
+      const time = await meter.during(() => Promise.all(Array.from({ length: writers }, (_, i) => Item.updateOne({ _id: docs[i % documents]._id }, { $inc: { n: 1 } }))))
+      const rows = await History.find({ op: 'updateOne' }).lean()
+      assert.equal(await Item.countDocuments({ n: writers / documents }), documents)
+      assert.equal(events, writers)
+      assert.equal(rows.length, writers)
+      assert.deepEqual(errors, [])
+      const keys = new Set(rows.map((row) => JSON.stringify([row.collectionId, row.version])))
+      if (!values.legacy) for (const doc of docs) for (let i = 1; i <= writers / documents; i++) assert(keys.has(JSON.stringify([doc._id, i])))
+      if (round >= 0) {
+        duplicates += writers - keys.size
+        ms.push(time.ms)
+        commands.push(Object.values(time.counts).reduce((n, c) => n + c, 0))
+      }
+    }
+    console.log(JSON.stringify({ writers, documents, duplicates, updates: writers * ms.length, medianMs: median(ms), medianCommands: median(commands) }))
+  }
+} finally {
+  await mongoose.disconnect()
+  await repl.stop()
+}

@@ -1,7 +1,7 @@
 import em from './em'
 import { chunk, isEmpty, isFunction } from './helpers'
 import { compare as jsonPatchCompare } from './json-patch'
-import { HistoryModel } from './model'
+import { HistoryModel, versionIndex } from './model'
 import { omitDeep as omit } from './omit-deep'
 
 import type { HydratedDocument, MongooseError, Types } from 'mongoose'
@@ -110,7 +110,34 @@ export const createPatch = async <T>(opts: PluginOptions<T>, context: PatchConte
 
 const updateBatchSize = 500
 
-const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, current: HydratedDocument<T>, original: HydratedDocument<T>, batched: boolean): Promise<History | undefined> => {
+type UpdateRow = History & { versioned: true }
+const nextVersion = async (collectionName: string, collectionId: Types.ObjectId): Promise<number> => {
+  await HistoryModel.init()
+  const latest = await HistoryModel.findOne({ collectionName, collectionId }).sort('-version').exec()
+  return latest ? latest.version + 1 : 0
+}
+
+const versionConflict = (code?: number, message?: string) => code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
+
+// Re-read the winning version without repeating metadata callbacks or events.
+// Never retry an unknown write outcome or an unrelated unique constraint.
+const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Promise<void> => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await HistoryModel.create(row)
+      return
+    } catch (cause) {
+      const error = cause as Error & { code?: number }
+      if (attempt >= 15 || !versionConflict(error.code, error.message)) {
+        onError(error)
+        return
+      }
+      row.version = await nextVersion(row.collectionName, row.collectionId)
+    }
+  }
+}
+
+const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, current: HydratedDocument<T>, original: HydratedDocument<T>, batched: boolean): Promise<UpdateRow | undefined> => {
   const currentObject = getJsonOmit(opts, current)
   const originalObject = getJsonOmit(opts, original)
   if (isEmpty(originalObject) || isEmpty(currentObject)) return
@@ -121,11 +148,7 @@ const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>
   if (!isPatchHistoryEnabled(opts, context)) return
 
   const collectionId = original._id as Types.ObjectId
-  let version = 0
-  if (!batched) {
-    const lastHistory = await HistoryModel.findOne({ collectionId }).sort('-version').exec()
-    if (lastHistory) version = lastHistory.version + 1
-  }
+  const version = batched ? 0 : await nextVersion(context.collectionName, collectionId)
   const [user, reason, metadata] = await getData(opts, current)
   return {
     op: context.op,
@@ -133,6 +156,7 @@ const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>
     collectionName: context.collectionName,
     collectionId,
     patch,
+    versioned: true,
     version,
     ...(user !== undefined && { user }),
     ...(reason !== undefined && { reason }),
@@ -143,10 +167,7 @@ const prepareUpdate = async <T>(opts: PluginOptions<T>, context: PatchContext<T>
 export const updatePatch = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, current: HydratedDocument<T>, original: HydratedDocument<T>): Promise<void> => {
   const row = await prepareUpdate(opts, context, current, original, false)
   if (!row) return
-  const onError = opts.onError ?? console.error
-  await HistoryModel.create(row).catch((error: MongooseError) => {
-    onError(error)
-  })
+  await insertUpdate(row, opts.onError ?? console.error)
 }
 
 type BatchFailure = Error & {
@@ -154,10 +175,11 @@ type BatchFailure = Error & {
   mongoose?: { validationErrors: Error[] }
 }
 
-const insertUpdates = async (rows: History[], onError: (error: Error) => void): Promise<void> => {
+const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError: (error: Error) => void): Promise<void> => {
   // Aggregation does not cast IDs. Match the history schema and its collectionId/version index.
   const ids = rows.map(({ collectionId }) => HistoryModel.castObject({ collectionId }).collectionId)
-  const latest = await HistoryModel.aggregate<{ _id: Types.ObjectId; version: number }>([{ $match: { collectionId: { $in: ids } } }, { $sort: { collectionId: 1, version: -1 } }, { $group: { _id: '$collectionId', version: { $first: '$version' } } }])
+  await HistoryModel.init()
+  const latest = await HistoryModel.aggregate<{ _id: Types.ObjectId; version: number }>([{ $match: { collectionName, collectionId: { $in: ids } } }, { $sort: { collectionId: 1, version: -1 } }, { $group: { _id: '$collectionId', version: { $first: '$version' } } }])
     .option({ batchSize: updateBatchSize + 1 })
     .exec()
   const versions = new Map(latest.map((entry) => [String(entry._id), entry.version + 1]))
@@ -170,13 +192,19 @@ const insertUpdates = async (rows: History[], onError: (error: Error) => void): 
   }
 
   // An unordered write may already have persisted some rows. Never replay the batch.
-  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch((error: BatchFailure) => {
+  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch(async (error: BatchFailure) => {
     if (!error.writeErrors?.length) onError(error)
     else
       for (const failure of error.writeErrors) {
         // Mongoose 6 keeps the driver's error details under err.
         const detail = failure.err ?? failure
-        const collectionId = rows[failure.index]?.collectionId
+        const row = rows[failure.index]
+        if (row && versionConflict(detail.code, detail.errmsg)) {
+          row.version = await nextVersion(collectionName, row.collectionId)
+          await insertUpdate(row, onError)
+          continue
+        }
+        const collectionId = row?.collectionId
         onError(Object.assign(new Error(detail.errmsg ?? error.message, { cause: error }), { code: detail.code, collectionId }))
       }
     return error
@@ -190,12 +218,12 @@ export const updatePatches = async <T>(opts: PluginOptions<T>, context: PatchCon
     return
   }
   for (const batch of chunk(updates, updateBatchSize)) {
-    const rows: History[] = []
+    const rows: UpdateRow[] = []
     for (const { original, updated } of batch) {
       const row = await prepareUpdate(opts, context, updated, original, true)
       if (row) rows.push(row)
     }
-    if (rows.length) await insertUpdates(rows, opts.onError ?? console.error)
+    if (rows.length) await insertUpdates(context.collectionName, rows, opts.onError ?? console.error)
   }
 }
 

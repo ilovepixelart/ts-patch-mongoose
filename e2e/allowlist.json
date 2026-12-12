@@ -1,4 +1,20 @@
 {
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
-  "entries": []
+  "entries": [
+    {
+      "scenario": "*/*/*",
+      "paths": ["$.history[*].versioned"],
+      "reason": "New update rows opt into the unique partial index. Legacy rows, creations and deletions remain outside it."
+    },
+    {
+      "scenario": "plugin/global-subdocuments",
+      "paths": ["$.history[*].versioned"],
+      "reason": "New update rows opt into the unique partial index. Legacy rows, creations and deletions remain outside it."
+    },
+    {
+      "scenario": "history/indexes",
+      "paths": ["$.indexes[4]"],
+      "reason": "The unique_update_version index protects new update rows against competing version allocations."
+    }
+  ]
 }

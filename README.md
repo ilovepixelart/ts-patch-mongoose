@@ -173,9 +173,24 @@ export default Book
 
 ## History for successful `updateMany` calls
 
-The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database. Concurrent writers can still choose the same next version for a document.
+The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database.
 
 History inserts are unordered. If MongoDB accepts only part of a batch, the plugin calls `onError` for each rejected row and does not retry the batch. An error without row details is reported once for the batch. Valid rows can succeed even when another row fails validation.
+
+## Update version numbers
+
+Updates use the stored `collectionName` and `collectionId` together to find the next version. Reusing an ID in another collection starts an independent sequence. Each sequence continues from the highest existing version, including entries written by older releases. Create and delete snapshots still use version zero.
+
+New update rows carry an internal `versioned: true` flag visible in raw MongoDB reads. The partial unique index `unique_update_version` protects these rows, leaving historical duplicates untouched. With automatic indexing disabled, provision the index before enabling writers.
+
+```js
+db.history.createIndex(
+  { collectionName: 1, collectionId: 1, version: -1 },
+  { name: 'unique_update_version', unique: true, partialFilterExpression: { versioned: true } }
+)
+```
+
+Deploy the index and upgrade all writers before relying on uniqueness. On a collision the plugin looks up the winning version and retries the affected row without repeating events or metadata callbacks. A single insert has a limit of 16 attempts. Persistent conflicts reach `onError`. Concurrent writes can still observe the same original document, so distinct versions alone cannot guarantee replay in database commit order.
 
 ## Transactions
 
