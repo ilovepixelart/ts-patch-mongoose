@@ -121,12 +121,13 @@ export const createPatch = async <T>(opts: PluginOptions<T>, context: PatchConte
 }
 
 const updateBatchSize = 500
+const maxVersionAttempts = 16
 
 type UpdateRow = History & { versioned: true }
 const nextVersion = async (collectionName: string, collectionId: Types.ObjectId): Promise<number> => {
   await HistoryModel.init()
-  const latest = await HistoryModel.findOne({ collectionName, collectionId }).sort('-version').exec()
-  return latest ? latest.version + 1 : 0
+  const latest = await HistoryModel.findOne({ collectionName, collectionId }, { version: 1, _id: 0 }).sort('-version').lean().exec()
+  return latest ? (latest.version ?? 0) + 1 : 0
 }
 
 const versionConflict = (code?: number, message?: string) => code === 11000 && message?.includes(`index: ${versionIndex} dup key:`)
@@ -140,7 +141,7 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void): Pr
       return
     } catch (cause) {
       const error = cause as Error & { code?: number }
-      if (attempt >= 15 || !versionConflict(error.code, error.message)) {
+      if (attempt + 1 >= maxVersionAttempts || !versionConflict(error.code, error.message)) {
         onError(error)
         return
       }
@@ -192,7 +193,7 @@ type BatchFailure = Error & {
   mongoose?: { validationErrors: Error[] }
 }
 
-const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError: (error: Error) => void): Promise<void> => {
+const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError: (error: Error) => void, attempt = 1): Promise<void> => {
   // Aggregation does not cast IDs. Match the history schema and its collectionId/version index.
   const ids = rows.map(({ collectionId }) => HistoryModel.castObject({ collectionId }).collectionId)
   await HistoryModel.init()
@@ -209,16 +210,16 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
   }
 
   // An unordered write may already have persisted some rows. Never replay the batch.
-  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch(async (error: BatchFailure) => {
+  const conflicts: UpdateRow[] = []
+  const result = await HistoryModel.insertMany(rows, { ordered: false, rawResult: true }).catch((error: BatchFailure) => {
     if (!error.writeErrors?.length) onError(error)
     else
       for (const failure of error.writeErrors) {
         // Mongoose 6 keeps the driver's error details under err.
         const detail = failure.err ?? failure
         const row = rows[failure.index]
-        if (row && versionConflict(detail.code, detail.errmsg)) {
-          row.version = await nextVersion(collectionName, row.collectionId)
-          await insertUpdate(row, onError)
+        if (row && attempt < maxVersionAttempts && versionConflict(detail.code, detail.errmsg)) {
+          conflicts.push(row)
           continue
         }
         const collectionId = row?.collectionId
@@ -227,6 +228,8 @@ const insertUpdates = async (collectionName: string, rows: UpdateRow[], onError:
     return error
   })
   for (const error of result.mongoose?.validationErrors ?? []) onError(error)
+  // Recompute versions for just the losing rows in one round trip.
+  if (conflicts.length) await insertUpdates(collectionName, conflicts, onError, attempt + 1)
 }
 
 export const updatePatches = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, updates: NonNullable<PatchContext<T>['pendingUpdates']>): Promise<void> => {

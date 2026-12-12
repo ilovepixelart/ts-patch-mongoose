@@ -53,6 +53,20 @@ describe('collection-scoped update versions', () => {
     expect(notify).toHaveBeenCalledTimes(2)
     expect(metadata).toHaveBeenCalledTimes(2)
   })
+  it('retains the default version for unversioned legacy rows', async () => {
+    await HistoryModel.collection.insertOne({ collectionName: A.collection.name, collectionId: ids[0] })
+    await A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })
+    expect(await versions(A.collection.name)).toEqual([undefined, 1])
+  })
+  it('reports an exhausted batch conflict once without repeating callbacks', async () => {
+    const writeErrors = [{ index: 0, code: 11000, errmsg: 'index: unique_update_version dup key: conflict' }]
+    const insert = vi.spyOn(HistoryModel, 'insertMany').mockRejectedValue(Object.assign(new Error(), { writeErrors }))
+    await A.updateMany({}, { $inc: { n: 1 } })
+    expect(insert).toHaveBeenCalledTimes(16)
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 11000, collectionId: (insert.mock.calls[0][0] as { collectionId: Types.ObjectId }[])[0].collectionId }))
+    expect(notify).toHaveBeenCalledTimes(2)
+    expect(metadata).toHaveBeenCalledTimes(2)
+  })
   it('scopes single and batch lookups and continues after legacy duplicates', async () => {
     const legacy = { collectionName: A.collection.name, modelName: A.modelName, collectionId: ids[0], op: 'updateOne', version: 7 }
     await HistoryModel.collection.insertMany([{ ...legacy }, { ...legacy }])
@@ -76,6 +90,23 @@ describe('collection-scoped update versions', () => {
     expect(notify).toHaveBeenCalledTimes(3)
     expect(metadata).toHaveBeenCalledTimes(3)
     expect(onError).not.toHaveBeenCalled()
+  })
+  it('retries multiple version conflicts together without replaying successful rows', async () => {
+    const extra = new Types.ObjectId()
+    await A.collection.insertOne({ _id: extra, n: 0 })
+    const insert = HistoryModel.insertMany.bind(HistoryModel)
+    const batches = vi.spyOn(HistoryModel, 'insertMany').mockImplementationOnce((async (...args: Parameters<typeof insert>) => {
+      await HistoryModel.collection.insertMany(ids.map((collectionId) => ({ collectionId, collectionName: A.collection.name, modelName: A.modelName, op: 'updateOne', version: 0, versioned: true })))
+      return insert(...args)
+    }) as never)
+    await A.updateMany({}, { $inc: { n: 1 } })
+    for (const id of ids) expect(await versions(A.collection.name, id)).toEqual([0, 1])
+    expect(await versions(A.collection.name, extra)).toEqual([0])
+    expect(notify).toHaveBeenCalledTimes(3)
+    expect(metadata).toHaveBeenCalledTimes(3)
+    expect(onError).not.toHaveBeenCalled()
+    expect(batches).toHaveBeenCalledTimes(2)
+    expect(batches.mock.calls[1]?.[0]).toHaveLength(2)
   })
   it('keeps all history from eight parallel writers starting without a create row', async () => {
     await Promise.all(Array.from({ length: 8 }, () => A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })))
