@@ -13,6 +13,7 @@ npx simple-git-hooks    # install pre-commit + pre-push hooks (one-time)
 
 ```bash
 npm run type:check     # type check
+npm run build && npm run type:check:consumer  # verify both built entry points with strict TypeScript
 npm run biome          # lint check
 npm run biome:fix      # lint + auto-fix
 npm test               # run tests with coverage
@@ -21,7 +22,7 @@ npm run build          # build with pkgroll
 
 ## Before Submitting a PR
 
-1. Run the full check: `npm run type:check && npm run type:check:tests && npm run biome && npm test && npm run test:e2e:tools && npm run build`
+1. Run the full check: `npm run type:check && npm run type:check:tests && npm run biome && npm test && npm run test:e2e:tools && npm run build && npm run type:check:consumer`
 2. Ensure no test regressions
 3. Follow the existing code style (Biome handles formatting)
 4. Keep changes focused: one feature or fix per PR
@@ -71,14 +72,27 @@ npm run test:e2e -- --mongoose 6.12.2       # another mongoose version
 
 An intended behaviour change goes into `e2e/allowlist.json` with the scenarios it changes, the difference paths it changes in them (for example `$.events[*].payload.doc.**`, where `*` matches one key or index and `**` any rest of the path) and the reason. The store oracles need no baseline, so they also fail on a defect the published version shares; a defect they find that a later change fixes goes into `e2e/known-defects.json` with the oracle, the scenario, the paths it excuses and the reason. They judge a change only where no omit entry of the profile may cover it. `recorded` and `replay` do not judge a scenario that called `onError`, and rolled back transactions are judged by `rolled-back` and `quiet` only. An operation marked `silent` (it switches the hook off, or is not hooked) must record nothing, and one marked `history: false` must write no history. The tooling's own tests run with `npm run test:e2e:tools`. `--candidate <version|file.tgz>` and `--baseline <version>` replace the packed build or the published version; `--known-defects <file>` replaces `e2e/known-defects.json`; `--keep` keeps the consumer projects and their outputs (they are always kept when the run fails). CI runs it for every mongoose major.
 
+### Reading the remaining replay exceptions
+
+The entries in `e2e/known-defects.json` count version and oracle combinations. One behavior can account for several entries. Use the raw stored document, the hydrated read and the actual event separately when investigating these cases.
+
+| Cases | What to check |
+| --- | --- |
+| Lean inserts with an explicit undefined field | The default driver stores null. With `ignoreUndefined` it drops the key. The event can retain an undefined key and history can omit it. Test both driver settings before changing serialization. |
+| Rejected unordered inserts | Other rows may persist. A transaction can also roll back reported successes. The plugin records successful calls only. |
+| Empty snapshots after omission | Three transitions each trigger both the recorded and replay checks. They exercise the documented empty-snapshot rule. Keep the law and check both directions. |
+| Save changing only an omitted quantity | The oracle compares the previous event with the final document. The second save has no visible change and emits no event. |
+| Mongoose 6 replacements | Raw storage can lack array defaults present in a hydrated read. Check both replay and the event before changing either snapshot. |
+| Document deletion on older versions | On Mongoose 6, `doc.deleteOne()` can bypass recording. On 7, verify the actual stored document after async-local rollback. Use a query delete with an explicit session when testing the alternative. |
+
 ## Mutation testing
 
 Mutation testing changes `src/` one small edit at a time and checks that a test fails for each. It runs
 locally, not in CI: a full run of either suite takes hours.
 
 - `npm run test:mutation` runs it against the unit and integration suite (`stryker.config.mjs`).
-- `npm run test:mutation:snapshots` checks array unsets, JSON serialization and empty patch suppression
-  against four focused suites. It fails if a mutation survives or lacks coverage. The configuration resolves
+- `npm run test:mutation:snapshots` checks array unsets, JSON serialization, empty patch suppression, version conflicts, delete counts and transaction delivery
+  against eight focused suites. It fails if a mutation survives or lacks coverage. The configuration resolves
   line ranges from source markers so they follow edits to the surrounding code.
 - `npm run test:mutation:e2e` runs it against the end-to-end suite on the packed package
   (`stryker.e2e.config.mjs`, `e2e/mutation/mutant.mjs`). A mutant counts as killed when any scenario's
@@ -107,6 +121,8 @@ Only the command counts are gated: they do not depend on the machine. A run fail
 ### Audit correctness costs
 
 After building, run `npm run bench:arrays` to check array events and patches against MongoDB for 1 and 100 documents. Add `-- --redact` to measure the same workload with event payload filtering. Use `npm run bench:arrays -- --large` to sample peak heap growth for 1,000 and 5,000 documents with 2 KiB payloads. The benchmark samples the Node.js heap every millisecond, so short peaks can be missed. It reports elapsed time, heap growth and command counts. CI enforces command budgets and checks the recorded values. To measure the previous behavior, pass `--build /path/to/4.1.3/dist/index.cjs --legacy`.
+
+After building, run `npm run bench:retention` to measure retained heap across alternating commits and rollbacks. Each attempt writes 20 independent 4 KiB payloads and keeps an async resource alive. The benchmark checks event counts, listener counts and committed data. It compares median heap samples after forced garbage collection at the beginning and end. Set `RETENTION_ROUNDS=1000` for a longer run. Ten warmup attempts are excluded from the round count.
 
 Run `node bench/version-writers.mjs` after building to check parallel writers and a forced collision between two 100-document updates. CI allows ten commands for the collision, including the competing write and one batched retry. Use `--build /path/to/dist/index.cjs` to measure a comparison build without applying that budget.
 

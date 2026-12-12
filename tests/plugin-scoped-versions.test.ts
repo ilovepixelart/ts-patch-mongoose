@@ -53,6 +53,16 @@ describe('collection-scoped update versions', () => {
     expect(notify).toHaveBeenCalledTimes(2)
     expect(metadata).toHaveBeenCalledTimes(2)
   })
+  it('requires both the duplicate code and version index before retrying', async () => {
+    const create = vi.spyOn(HistoryModel, 'create').mockRejectedValue(Object.assign(new Error('index: unique_update_version dup key: conflict'), { code: 91 }))
+    await A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 91 }))
+    const batch = vi.spyOn(HistoryModel, 'insertMany').mockRejectedValue(Object.assign(new Error('missing details'), { writeErrors: [{ index: 0, code: 11000 }] }))
+    await A.updateMany({}, { $inc: { n: 1 } })
+    expect(batch).toHaveBeenCalledTimes(1)
+    expect(onError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'missing details', code: 11000 }))
+  })
   it('retains the default version for unversioned legacy rows', async () => {
     await HistoryModel.collection.insertOne({ collectionName: A.collection.name, collectionId: ids[0] })
     await A.updateOne({ _id: ids[0] }, { $inc: { n: 1 } })

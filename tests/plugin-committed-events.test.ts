@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
+import { AsyncResource } from 'node:async_hooks'
 import mongoose from 'mongoose'
 import { patchEventEmitter, patchHistoryPlugin, withPatchTransaction } from '../src/index'
 import server from './mongo/server'
@@ -57,6 +58,23 @@ describe('events after commit', () => {
       }),
     ).rejects.toThrow('Leave transaction completion')
     expect(names()).toEqual([])
+  })
+  it.each([true, false])('releases the queue for async resources that outlive a callback (commit=%s)', async (commit) => {
+    let resource!: AsyncResource
+    const run = withPatchTransaction(mongoose.connection, async (session) => {
+      resource = new AsyncResource('later')
+      await new Item({ name: 'inside' }).save({ session })
+      if (!commit) throw new Error('abort')
+    })
+    if (commit) await run
+    else await expect(run).rejects.toThrow('abort')
+    notify.mockClear()
+    try {
+      await resource.runInAsyncScope(async () => Item.create({ name: 'later' }))
+      expect(names()).toEqual(['later'])
+    } finally {
+      resource.emitDestroy()
+    }
   })
   it('discards the first queue on a driver retry', async () => {
     let attempt = 0
