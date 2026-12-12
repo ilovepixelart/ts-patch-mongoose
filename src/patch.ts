@@ -45,6 +45,14 @@ export const getValue = <T>(item: PromiseSettledResult<T>): T | undefined => {
 
 export const getData = async <T>(opts: PluginOptions<T>, doc?: HydratedDocument<T>): Promise<[User | undefined, string | undefined, Metadata | undefined]> => {
   return Promise.allSettled([getUser(opts, doc), getReason(opts, doc), getMetadata(opts, doc)]).then(([user, reason, metadata]) => {
+    if (opts.onError) {
+      for (const [name, result] of Object.entries({ getUser: user, getReason: reason, getMetadata: metadata })) {
+        if (result.status === 'rejected') {
+          const cause: unknown = result.reason
+          opts.onError(cause instanceof Error ? cause : new Error(`${name} failed`, { cause }))
+        }
+      }
+    }
     return [getValue(user), getValue(reason), getValue(metadata)]
   })
 }

@@ -156,7 +156,9 @@ BookSchema.plugin(patchHistoryPlugin, {
     await SomeOtherModel.deleteMany({ bookId: { $in: bookIds } })
   },
 
-  // Custom error handler for history write failures (defaults to console.error)
+  // History write failures default to console.error. A configured handler also
+  // receives each failed getUser, getReason or getMetadata callback once.
+  // Successful fields are retained and the failed field is omitted.
   onError: (error) => {
     console.error('Patch history error:', error)
   },
