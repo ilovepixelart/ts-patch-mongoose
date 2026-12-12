@@ -96,15 +96,12 @@ test('case-insensitive write records the matched document and patch', async () =
     [[String(changed._id), entries[0].patch]],
   )
 })
-test('stale predicate records a write that matched zero', async () => {
+test('a conditional update that matches zero records no update or event', async () => {
   race = true
   assert.equal((await Item.updateOne({ sku: 'A', n: 0 }, { $inc: { n: 1 } })).matchedCount, 0)
   assert.equal((await get('A')).n, 5)
-  assert.equal((await rows()).length, 1)
-  assert.deepEqual(
-    events.map((e) => e.doc.n),
-    [1],
-  )
+  assert.deepEqual(await rows(), [])
+  assert.deepEqual(events, [])
 })
 test('two overlapping history inserts allocate the same version', async (t) => {
   const create = History.create.bind(History)
