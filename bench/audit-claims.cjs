@@ -103,7 +103,7 @@ test('a conditional update that matches zero records no update or event', async 
   assert.deepEqual(await rows(), [])
   assert.deepEqual(events, [])
 })
-test('two overlapping history inserts allocate the same version', async (t) => {
+test('overlapping history inserts use different versions', async (t) => {
   const create = History.create.bind(History)
   let arrivals = 0,
     release
@@ -122,12 +122,9 @@ test('two overlapping history inserts allocate the same version', async (t) => {
     clearTimeout(timer)
   }
   assert.equal((await get('A')).n, 3)
-  assert.deepEqual(
-    (await rows()).map((x) => x.version),
-    [1, 1],
-  )
+  assert.deepEqual((await rows()).map((x) => x.version).sort(), [1, 2])
 })
-test('collections with the same document id share update numbering', async () => {
+test('collections with the same document id have independent numbering', async () => {
   const a = await get('A')
   await Twin.create({ _id: a._id, sku: 'T', n: 0 })
   await Item.updateOne({ _id: a._id }, { $inc: { n: 1 } })
@@ -136,7 +133,7 @@ test('collections with the same document id share update numbering', async () =>
     (await rows()).map((x) => [x.modelName, x.version]),
     [
       ['ClaimItem', 1],
-      ['ClaimTwin', 2],
+      ['ClaimTwin', 1],
     ],
   )
 })

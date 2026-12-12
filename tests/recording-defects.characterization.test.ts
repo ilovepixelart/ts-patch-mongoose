@@ -164,7 +164,7 @@ describe('characterization: recording defects', () => {
 
   // Each update reads the last version, then writes its entry; holding each write until both updates
   // reach it puts both reads before either write, as two writers can.
-  it('characterization: two concurrent updates of one document record the same version', async () => {
+  it('overlapping updates reserve distinct versions', async () => {
     await seed()
     const create = HistoryModel.create.bind(HistoryModel)
     let release = () => {}
@@ -184,7 +184,7 @@ describe('characterization: recording defects', () => {
       held.mockRestore()
     }
     const versions = (await HistoryModel.find({ modelName: 'DefectItem', version: { $gt: 0 } }).lean()).map((h) => h.version)
-    expect(versions).toEqual([1, 1])
+    expect(versions.sort()).toEqual([1, 2])
   })
 
   it('characterization: a $set of a path strict mode drops records it as added', async () => {
