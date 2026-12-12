@@ -1,4 +1,25 @@
 {
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
-  "entries": []
+  "entries": [
+    {
+      "scenario": "full/updateOne:unset-array-element/*",
+      "paths": [
+        "$.events[0].payload.doc.value.labels[0]",
+        "$.getterCalls[*].arg.value.labels[0]"
+      ],
+      "reason": "MongoDB leaves a null slot when unsetting an array index."
+    },
+    {
+      "scenario": "*/updateOne:subdocument-push/*",
+      "paths": [
+        "$.history[0].patch[0].path",
+        "$.history[0].patch[0].value",
+        "$.events[0].payload.doc.value.items[0]._id",
+        "$.events[0].payload.patch.value[0].path",
+        "$.events[0].payload.patch.value[0].value",
+        "$.getterCalls[*].arg.value.items[0]._id"
+      ],
+      "reason": "The seed lacks the array. Add the stored array with its generated element ID instead of appending to an assumed empty array."
+    }
+  ]
 }

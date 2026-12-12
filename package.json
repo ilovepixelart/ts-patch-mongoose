@@ -81,6 +81,7 @@
     "build": "pkgroll --clean-dist",
     "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish",
     "bench": "npm run build && node --expose-gc bench/bench.mjs",
+    "bench:arrays": "node --expose-gc bench/array-snapshots.mjs",
     "bench:audit": "node bench/audit-cost.mjs",
     "bench:write": "npm run build && node --expose-gc bench/bench.mjs --write",
     "test:bench:tools": "node --test \"bench/**/*.test.mjs\"",
