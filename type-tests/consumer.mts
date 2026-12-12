@@ -33,6 +33,9 @@ export const outcome: Promise<number> = withPatchTransaction(connection, async (
   const checked: ClientSession = session
   return checked.inTransaction() ? 1 : 0
 })
+export const keyed: Promise<number> = withPatchTransaction(connection, async () => 42, { serializeBy: 'books:1', readPreference: 'primary' })
+// @ts-expect-error A serialization key must be a string.
+withPatchTransaction(connection, async () => 42, { serializeBy: 123 })
 // @ts-expect-error The callback result must flow through the helper.
 export const invalid: Promise<string> = withPatchTransaction(connection, async () => 42)
 // @ts-expect-error Event omissions are an array of field names.

@@ -254,7 +254,25 @@ await withPatchTransaction(mongoose.connection, async (session) => {
 })
 ```
 
-The queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. A rejected history write inside the helper reaches `onError` and aborts the attempt, even if the callback catches the write error. The driver can retry a transient transaction failure. Metadata getter failures retain the usual best-effort behavior. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
+The event queue covers every plugin event in the async callback, including events from writes without a session. Await each operation, use the supplied session throughout and let the helper handle commit and abort. Keep independent work outside the callback. Inside the helper, history reads and writes use the transaction session even with Mongoose transaction async local storage disabled. Use the same MongoDB client as the History model. A sessionless application write can still survive rollback while its history is discarded. A rejected history write inside the helper reaches `onError` and aborts the attempt, even if the callback catches the write error. The driver can retry a transient transaction failure. Metadata getter failures retain the usual best-effort behavior. Buffering costs memory proportional to event payloads and a process crash can lose events. Use a transactional outbox for durable delivery.
+
+### Limit contention on a frequently updated document
+
+If many callers update the same document, supply a shared `serializeBy` key in the third argument. Include the collection and document ID so unrelated documents can proceed independently.
+
+```ts
+await withPatchTransaction(
+  mongoose.connection,
+  async (session) => {
+    await Book.updateOne({ _id: bookId }, { $inc: { revision: 1 } }, { session })
+  },
+  { serializeBy: JSON.stringify([Book.collection.name, bookId]) },
+)
+```
+
+Calls with the same key and connection run in submission order within one plugin instance. Each call waits before opening a session and keeps its turn through driver retries and synchronous event delivery. A rejected transaction releases the next caller. Wait time is outside the driver's transaction timeout. A slow callback delays every subsequent caller for its key.
+
+Use a nonblank string and call keyed transactions at the top level. The helper rejects nested keyed calls to prevent deadlocks. Calls without a key start as usual. Other processes, connections and unkeyed callers can still compete, so keep the callback safe to retry.
 
 
 ## Event payloads and bulk writes

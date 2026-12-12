@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import em from './em'
 import { chunk, cloneDeep, cloneSnapshot, isEmpty, isFunction } from './helpers'
+import { inOrder } from './in-order'
 import { compare as jsonPatchCompare } from './json-patch'
 import { insertSnapshot } from './lean-inserts'
 import { HistoryModel, versionIndex } from './model'
@@ -154,23 +155,6 @@ function versionConflict(code?: number, message?: string) {
 // Only losers of a version race wait. Give each local retry a fresh read and
 // insert before the next one starts. Other processes still race on the index.
 const retryTails = new Map<string, Promise<void>>()
-const retryInOrder = async (row: UpdateRow, retry: () => Promise<void>): Promise<void> => {
-  const key = JSON.stringify([row.collectionName, row.collectionId])
-  const previous = retryTails.get(key)
-  let release!: () => void
-  const tail = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  retryTails.set(key, tail)
-  try {
-    await previous
-    await retry()
-  } finally {
-    if (retryTails.get(key) === tail) retryTails.delete(key)
-    release()
-  }
-}
-
 // The local queue cannot coordinate other processes. Keep the first retry
 // immediate and stagger subsequent reads so they see the latest winning version.
 const retryVersion = async (row: UpdateRow, attempt: number): Promise<number> => {
@@ -192,7 +176,7 @@ const insertUpdate = async (row: UpdateRow, onError: (error: Error) => void, att
       reportWriteFailure(error, onError)
       return
     }
-    if (!attempt) return retryInOrder(row, () => insertUpdate(row, onError, 1))
+    if (!attempt) return inOrder(retryTails, JSON.stringify([row.collectionName, row.collectionId]), () => insertUpdate(row, onError, 1))
     return insertUpdate(row, onError, attempt + 1)
   }
 }

@@ -26,6 +26,34 @@ describe('history replay with competing writers', () => {
     patchEventEmitter.off('concurrent', notify)
     await db.destroy()
   })
+  it('runs competing writes once each in submission order with a shared key', async () => {
+    const { _id } = await Item.create({ n: 0 })
+    const increments = Array.from({ length: 10 }, (_, i) => i + 1)
+    let attempts = 0
+    ready = async () => {
+      attempts++
+    }
+    const values = await Promise.all(
+      increments.map((n) =>
+        withPatchTransaction(
+          mongoose.connection,
+          async (session) => {
+            await Item.updateOne({ _id }, { $inc: { n } }, { session })
+            return (await Item.findById(_id).session(session).orFail()).n
+          },
+          { serializeBy: String(_id) },
+        ),
+      ),
+    )
+    const expected = increments.map((n) => (n * (n + 1)) / 2)
+    expect(attempts).toBe(increments.length)
+    expect(errors).not.toHaveBeenCalled()
+    expect(values).toEqual(expected)
+    expect(notify.mock.calls.map(([event]) => event.doc.n)).toEqual(expected)
+    const rows = await HistoryModel.find({ collectionId: _id, op: 'updateOne' }).sort({ version: 1 }).lean()
+    expect(rows.map((row) => row.version)).toEqual(increments)
+    expect(rows.map((row) => row.patch?.[1])).toEqual(expected.map((value) => ({ op: 'replace', path: '/n', value })))
+  })
   it.each([false, true])(
     'checks every predecessor with transactional writes = %s',
     async (transactional) => {

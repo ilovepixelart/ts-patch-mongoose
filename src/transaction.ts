@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { inOrder } from './in-order'
 
 import type { ClientSession, Connection } from 'mongoose'
 
@@ -22,8 +23,24 @@ export const historyOptions = (): { session?: ClientSession } => {
   return session ? { session } : {}
 }
 
-/** Buffer events within the callback and deliver only the committed attempt. */
-export const withPatchTransaction = async <T>(connection: Connection, work: (session: ClientSession) => Promise<T>, options?: Parameters<Connection['transaction']>[1]): Promise<T> => {
+type DriverOptions = Parameters<Connection['transaction']>[1]
+const queues = new WeakMap<Connection, Map<string, Promise<void>>>()
+
+/** Buffer events until commit. Set serializeBy to run matching calls in order on this connection within this process. */
+export const withPatchTransaction = async <T>(connection: Connection, work: (session: ClientSession) => Promise<T>, options?: DriverOptions & { serializeBy?: string }): Promise<T> => {
+  if (options?.serializeBy === undefined) return execute(connection, work, options)
+  const { serializeBy, ...driverOptions } = options
+  if (typeof serializeBy !== 'string' || !serializeBy.trim()) throw new TypeError('serializeBy must be a non-empty string')
+  if (attempts.getStore()?.current) throw new Error('A transaction with serializeBy cannot be nested inside withPatchTransaction')
+  let tails = queues.get(connection)
+  if (!tails) {
+    tails = new Map()
+    queues.set(connection, tails)
+  }
+  return inOrder(tails, serializeBy, () => execute(connection, work, driverOptions))
+}
+
+const execute = async <T>(connection: Connection, work: (session: ClientSession) => Promise<T>, options?: DriverOptions): Promise<T> => {
   let committed: { result: T; events: Delivery[] } | undefined
   await connection.transaction(async (session) => {
     committed = undefined

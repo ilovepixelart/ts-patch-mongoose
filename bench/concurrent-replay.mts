@@ -7,10 +7,11 @@ import { parseArgs } from 'node:util'
 import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import mongoose from 'mongoose'
 import { createMeter } from './measure.mjs'
+import { nativeTransactions } from './native-transactions.mjs'
 
 type Change = { oldDoc: { n: number }; doc: { n: number }; patch: unknown }
 type Row = { version: number; patch: { op: string; path: string; value: number }[] }
-const { values, positionals } = parseArgs({ options: { processes: { type: 'string', default: '1' }, rounds: { type: 'string', default: '1' }, worker: { type: 'boolean' } }, allowPositionals: true })
+const { values, positionals } = parseArgs({ options: { processes: { type: 'string', default: '1' }, rounds: { type: 'string', default: '1' }, worker: { type: 'boolean' }, transactions: { type: 'boolean' } }, allowPositionals: true })
 const processes = Number(values.processes)
 const rounds = Number(values.rounds)
 assert(Number.isInteger(processes) && processes >= 1 && processes <= 10)
@@ -19,7 +20,9 @@ assert(positionals.length <= 1)
 const build = resolve(positionals[0] ?? 'dist/index.cjs')
 const { patchHistoryPlugin, patchEventEmitter, withPatchTransaction } = createRequire(import.meta.url)(build)
 const db = 'concurrent_replay'
-type Task = { id: string; transactional: boolean; increments: number[] }
+type Mode = 'ordinary' | 'transaction' | 'serialized' | 'native-write' | 'native-history'
+const modes: Mode[] = values.transactions ? ['native-write', 'native-history', 'transaction', 'serialized'] : ['ordinary', 'transaction']
+type Task = { id: string; mode: Mode; increments: number[] }
 const connect = async (uri: string) => {
   await mongoose.connect(uri, { monitorCommands: true, writeConcern: { w: 1, journal: false } })
   const schema = new mongoose.Schema({ n: Number })
@@ -29,37 +32,64 @@ const connect = async (uri: string) => {
   const Item = mongoose.model('Replay', schema)
   const History = mongoose.model<Row>('History')
   await Promise.all([Item.init(), History.init()])
+  const native = values.transactions ? await nativeTransactions(db, Item.collection.name) : undefined
+  let conflicts = 0
+  mongoose.connection.getClient().on('commandFailed', (event) => {
+    if (event.commandName === 'update' && 'code' in event.failure && event.failure.code === 112) conflicts++
+  })
   const meter = createMeter(mongoose.connection.getClient(), db)
   patchEventEmitter.on('change', (event: Change) => events.push(event))
 
-  const run = async ({ id, transactional, increments }: Task) => {
+  const run = async ({ id, mode, increments }: Task) => {
     errors.length = events.length = 0
+    conflicts = 0
     let attempts = 0
+    let active = 0
+    let peak = 0
     const measured = await meter.during(() =>
       Promise.all(
         increments.map(async (n) => {
+          if (mode === 'native-write' || mode === 'native-history') {
+            assert(native)
+            return native.write(id, n, mode === 'native-history', () => {
+              attempts++
+            })
+          }
           const write = async (session?: mongoose.ClientSession) => {
             attempts++
-            const result = await Item.updateOne({ _id: id }, { $inc: { n } }, session ? { session } : {})
-            assert.equal(result.modifiedCount, 1)
+            peak = Math.max(peak, ++active)
+            try {
+              const result = await Item.updateOne({ _id: id }, { $inc: { n } }, session ? { session } : {})
+              assert.equal(result.modifiedCount, 1)
+            } finally {
+              active--
+            }
           }
-          if (transactional) await withPatchTransaction(mongoose.connection, write)
+          if (mode === 'serialized') await withPatchTransaction(mongoose.connection, write, { serializeBy: id })
+          else if (mode === 'transaction') await withPatchTransaction(mongoose.connection, write)
           else await write()
         }),
       ),
     )
-    return { attempts, events, errors: errors.map((e) => e.message), commands: measured.counts }
+    if (mode === 'serialized') assert.equal(peak, 1)
+    return { attempts, conflicts, events, errors: errors.map((e) => e.message), commands: measured.counts }
   }
-  return { Item, History, run }
+  return { Item, History, native, run }
 }
 type Runner = Awaited<ReturnType<typeof connect>>
 type Result = Awaited<ReturnType<Runner['run']>>
 
-const verify = async ({ Item, History }: Pick<Runner, 'Item' | 'History'>, { id, increments }: Task, events: Change[]) => {
+const verify = async ({ Item, History, native }: Pick<Runner, 'Item' | 'History' | 'native'>, { id, increments, mode }: Task, events: Change[]) => {
   const writers = increments.length
   const stored = await Item.collection.findOne({ _id: new mongoose.Types.ObjectId(id) })
   assert.equal(stored?.n, (writers * (writers + 1)) / 2)
   const rows = await History.find({ collectionId: id, op: 'updateOne' }).sort({ version: 1 }).lean()
+  if (mode === 'native-write' || mode === 'native-history') {
+    assert(native)
+    assert.equal(rows.length, 0)
+    assert.equal(events.length, 0)
+    return native.verify(id, increments, mode === 'native-history')
+  }
   const byWriter = new Map(events.map((event) => [event.doc.n - event.oldDoc.n, event]))
   assert.equal(events.length, writers)
   assert.deepEqual(
@@ -135,7 +165,7 @@ if (values.worker) {
     if (processes > 1)
       await Promise.all(
         Array.from({ length: processes }, async () => {
-          const child = fork(new URL(import.meta.url), ['--worker', build])
+          const child = fork(new URL(import.meta.url), ['--worker', ...(values.transactions ? ['--transactions'] : []), build])
           children.push(child)
           const ready = receive(child)
           child.send(uri)
@@ -143,12 +173,13 @@ if (values.worker) {
         }),
       )
     for (let round = 1; round <= rounds; round++) {
-      for (const transactional of [false, true]) {
+      for (const mode of modes) {
+        const transactional = mode !== 'ordinary'
         for (const writers of [10, 50, 100]) {
           const { _id } = await runner.Item.create({ n: 0 })
           // Each increment identifies one writer, even when snapshots overlap.
           const increments = Array.from({ length: writers }, (_, i) => i + 1)
-          const task = { id: String(_id), transactional, increments }
+          const task = { id: String(_id), mode, increments }
           const start = performance.now()
           const results = children.length
             ? await Promise.all(
@@ -163,18 +194,19 @@ if (values.worker) {
           const events = results.flatMap((result) => result.events)
           const errors = results.flatMap((result) => result.errors)
           const attempts = results.reduce((n, r) => n + r.attempts, 0)
+          const conflicts = results.reduce((n, r) => n + r.conflicts, 0)
           const commands: Record<string, number> = {}
           for (const result of results) for (const [name, count] of Object.entries(result.commands)) commands[name] = (commands[name] ?? 0) + count
           const { rows, stale, replayable } = await verify(runner, task, events)
-          console.log(JSON.stringify({ processes, round, transactional, writers, attempts, events: events.length, rows, errors: errors.length, stale, replayable, ms, commands }))
+          console.log(JSON.stringify({ processes, round, mode, transactional, writers, attempts, conflicts, events: events.length, rows, errors: errors.length, stale, replayable, ms, commands }))
           if (!positionals.length || transactional) {
             assert.deepEqual(errors, [])
-            assert.equal(rows, writers)
+            assert.equal(rows, mode === 'native-write' ? 0 : writers)
           } else {
             assert.equal(rows + errors.length, writers)
             for (const error of errors) assert.match(error, /index: unique_update_version dup key:/)
           }
-          if (transactional) assert(replayable)
+          if (transactional && mode !== 'native-write') assert(replayable)
         }
       }
     }
