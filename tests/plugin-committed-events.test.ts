@@ -192,4 +192,61 @@ describe('events after commit', () => {
     )
     expect(work).not.toHaveBeenCalled()
   })
+  it('rejects an already cancelled transaction before opening a session', async () => {
+    const reason = new Error('cancelled')
+    const begin = vi.spyOn(mongoose.connection, 'transaction')
+    const work = vi.fn(async () => 1)
+    await expect(withPatchTransaction(mongoose.connection, work, { queueSignal: AbortSignal.abort(reason) } as never)).rejects.toThrow('requires serializeBy')
+    await expect(withPatchTransaction(mongoose.connection, work, { serializeBy: 'pre', queueSignal: AbortSignal.abort(reason) })).rejects.toBe(reason)
+    expect(begin).not.toHaveBeenCalled()
+    expect(work).not.toHaveBeenCalled()
+  })
+
+  it('cancels queued work while its predecessor is stalled and preserves active work', async () => {
+    const serializeBy = 'queue'
+    const begin = vi.spyOn(mongoose.connection, 'transaction')
+    let release!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    let entered!: () => void
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const active = new AbortController()
+    const first = withPatchTransaction(
+      mongoose.connection,
+      async (session) => {
+        entered()
+        await held
+        await new Item({ name: 'active' }).save({ session })
+      },
+      { serializeBy, queueSignal: active.signal },
+    )
+    await started
+    const cancelled = new AbortController()
+    const work = vi.fn(async () => 1)
+    const second = withPatchTransaction(mongoose.connection, work, { serializeBy, queueSignal: cancelled.signal })
+    const timeout = withPatchTransaction(mongoose.connection, work, { serializeBy, queueSignal: AbortSignal.timeout(20) })
+    const last = withPatchTransaction(
+      mongoose.connection,
+      async (session) => {
+        await new Item({ name: 'after' }).save({ session })
+      },
+      { serializeBy },
+    )
+    try {
+      active.abort()
+      cancelled.abort()
+      await Promise.all([expect(second).rejects.toBe(cancelled.signal.reason), expect(timeout).rejects.toMatchObject({ name: 'TimeoutError' })])
+      expect(begin).toHaveBeenCalledOnce()
+      expect(begin.mock.calls[0][1]).toEqual({})
+    } finally {
+      release()
+      await Promise.all([first, last])
+    }
+    expect(work).not.toHaveBeenCalled()
+    expect(begin).toHaveBeenCalledTimes(2)
+    expect(names()).toEqual(['active', 'after'])
+  })
 })

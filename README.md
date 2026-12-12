@@ -266,14 +266,20 @@ await withPatchTransaction(
   async (session) => {
     await Book.updateOne({ _id: bookId }, { $inc: { revision: 1 } }, { session })
   },
-  { serializeBy: JSON.stringify([Book.collection.name, bookId]) },
+  {
+    serializeBy: JSON.stringify([Book.collection.name, bookId]),
+    queueSignal: AbortSignal.timeout(2_000),
+  },
 )
 ```
 
 Calls with the same key and connection run in submission order within one plugin instance. Each call waits before opening a session and keeps its turn through driver retries and synchronous event delivery. A rejected transaction releases the next caller. Wait time is outside the driver's transaction timeout. A slow callback delays every subsequent caller for its key.
 
-Use a nonblank string and call keyed transactions at the top level. The helper rejects nested keyed calls to prevent deadlocks. Calls without a key start as usual. Other processes, connections and unkeyed callers can still compete, so keep the callback safe to retry.
+The optional `queueSignal` limits waiting for a turn. The example allows two seconds. You can also pass an `AbortController` signal and call `abort()` to cancel pending work. A signal that has already aborted or aborts while waiting rejects the call with `signal.reason`. The callback never runs and no session opens. Once a transaction starts, the signal has no effect on it or its retries. Other callers keep their places.
 
+Without a signal the queue has no deadline or size limit. Each waiter retains its callback and captured data until it starts or is cancelled. Keep payloads small and bound incoming work when a key is busy.
+
+Use a nonblank string and call keyed transactions at the top level. The helper rejects nested keyed calls to prevent deadlocks. Calls without a key start as usual. Other processes, connections and unkeyed callers can still compete, so keep the callback safe to retry.
 
 ## Event payloads and bulk writes
 
