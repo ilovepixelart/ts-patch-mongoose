@@ -265,7 +265,20 @@
         "$.getterCalls[1]",
         "$.getterCalls[2]"
       ],
-      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact."
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact.",
+      "mongoose": 8
+    },
+    {
+      "scenario": "full/updateOne:rename-non-string/*",
+      "paths": [
+        "$.history[0]",
+        "$.events[0]",
+        "$.getterCalls[0]",
+        "$.getterCalls[1]",
+        "$.getterCalls[2]"
+      ],
+      "reason": "Read the stored Mixed value after casting and keep the original snapshot intact.",
+      "mongoose": 9
     },
     {
       "scenario": "full/updateOne:set-array-to-object/*",

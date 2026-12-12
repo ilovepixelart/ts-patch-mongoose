@@ -70,6 +70,21 @@ describe('delete target', () => {
     expect(event).not.toHaveBeenCalled()
     expect(await HistoryModel.countDocuments()).toBe(0)
   })
+  it('reads an uncommitted candidate in the delete session with the requested hint', async () => {
+    const session = await Item.startSession()
+    try {
+      session.startTransaction()
+      const { insertedId } = await Item.collection.insertOne({ label: 'private', rank: 3 }, { session })
+      const result = await Item.deleteOne({ _id: insertedId }, { session, hint: { _id: 1 }, ignorePatchHistory: true })
+      expect(result.deletedCount).toBe(1)
+      expect(preDelete).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ rank: 3 })])
+      expect(event).toHaveBeenCalledExactlyOnceWith({ oldDoc: expect.objectContaining({ rank: 3 }) })
+      await session.abortTransaction()
+    } finally {
+      await session.endSession()
+    }
+  })
+
   it('passes the entire collated batch to preDelete', async () => {
     await Item.deleteMany({ label: 'a' }, { collation: { locale: 'en', strength: 2 } })
     expect(preDelete).toHaveBeenCalledExactlyOnceWith(expect.arrayContaining([expect.objectContaining({ rank: 1 }), expect.objectContaining({ rank: 2 })]))

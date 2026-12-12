@@ -254,6 +254,39 @@ describe('characterization: recording defects', () => {
     expect((await recorded())[0]?.patch).toEqual([{ op: 'add', path: '/extra/ts', value: JSON.parse(JSON.stringify(timestamp)) }])
   })
 
+  it('tracks an implicit assignment alongside a null operator argument', async () => {
+    await seed()
+    await Item.updateOne({ sku: 'a' }, { $set: null, count: 2 } as never)
+    expect(await Item.collection.findOne({ sku: 'a' })).toMatchObject({ count: 2 })
+    expect((await recorded())[0]?.patch).toEqual([{ op: 'replace', path: '/count', value: 2 }])
+  })
+
+  it('does not record a findOneAndUpdate with no update document', async () => {
+    await seed()
+    await Item.findOneAndUpdate({ sku: 'a' }, undefined)
+    expect(await recorded()).toEqual([])
+    expect(await Item.collection.findOne({ sku: 'a' })).toMatchObject({ count: 0 })
+  })
+
+  it('uses the explicit session for both snapshots of a Mixed update', async () => {
+    await seed({ extra: { count: 1 } })
+    const session = await Item.startSession()
+    const listener = vi.fn()
+    em.on(UPDATED, listener)
+    try {
+      session.startTransaction()
+      await Item.collection.updateOne({ sku: 'a' }, { $set: { 'extra.count': 4 } }, { session })
+      const options = { session, ignorePatchHistory: true }
+      await Item.updateOne({ sku: 'a' }, { $inc: { 'extra.count': 2 } }, options)
+      expect(listener).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ oldDoc: expect.objectContaining({ extra: { count: 4 } }), doc: expect.objectContaining({ extra: { count: 6 } }) }))
+      await session.abortTransaction()
+      expect(await Item.collection.findOne({ sku: 'a' })).toMatchObject({ extra: { count: 1 } })
+    } finally {
+      em.off(UPDATED, listener)
+      await session.endSession()
+    }
+  })
+
   it('records a cast Map as a JSON object', async () => {
     await seed()
     await Item.updateOne({ sku: 'a' }, { $set: { metrics: { total: '2' } } } as never)
