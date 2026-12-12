@@ -1,47 +1,4 @@
 {
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
-  "entries": [
-    {
-      "scenario": "full/updateOne:unset-then-min/*",
-      "paths": [
-        "$.history[0]",
-        "$.events[0]",
-        "$.getterCalls[0]",
-        "$.getterCalls[1]",
-        "$.getterCalls[2]"
-      ],
-      "reason": "MongoDB rejects the conflicting paths, so the update produces no history, event or getter calls"
-    },
-    {
-      "scenario": "full/updateOne:unset-then-max/*",
-      "paths": [
-        "$.history[0]",
-        "$.events[0]",
-        "$.getterCalls[0]",
-        "$.getterCalls[1]",
-        "$.getterCalls[2]"
-      ],
-      "reason": "MongoDB rejects the conflicting paths, so the update produces no history, event or getter calls"
-    },
-    {
-      "scenario": "*/replaceOne/*",
-      "paths": [
-        "$.history[*].patch**",
-        "$.events[*].payload.doc**",
-        "$.events[*].payload.patch**",
-        "$.getterCalls[*].arg.value**"
-      ],
-      "reason": "A replacement records the fields it drops: its patch removes them, and the updated event's doc and the getUser, getReason and getMetadata argument are the stored replacement"
-    },
-    {
-      "scenario": "*/findOneAndReplace/*",
-      "paths": [
-        "$.history[*].patch**",
-        "$.events[*].payload.doc**",
-        "$.events[*].payload.patch**",
-        "$.getterCalls[*].arg.value**"
-      ],
-      "reason": "A replacement records the fields it drops: its patch removes them, and the updated event's doc and the getUser, getReason and getMetadata argument are the stored replacement"
-    }
-  ]
+  "entries": []
 }
