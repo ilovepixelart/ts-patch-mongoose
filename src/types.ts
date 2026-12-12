@@ -52,6 +52,7 @@ export interface PluginOptions<T> {
   getReason?: (doc: HydratedDocument<T>) => Promise<string> | string
   getMetadata?: (doc: HydratedDocument<T>) => Promise<Metadata> | Metadata
   omit?: string[]
+  eventOmit?: string[]
   patchHistoryDisabled?: boolean
   preDelete?: (docs: HydratedDocument<T>[]) => Promise<void>
   onError?: (error: Error) => void

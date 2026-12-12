@@ -7,7 +7,7 @@ import { MongoMemoryReplSet } from 'mongodb-memory-server'
 import mongoose from 'mongoose'
 import { createMeter, median, peakHeap } from './measure.mjs'
 
-const { values } = parseArgs({ options: { build: { type: 'string', default: 'dist/index.cjs' }, legacy: { type: 'boolean' }, large: { type: 'boolean' } } })
+const { values } = parseArgs({ options: { build: { type: 'string', default: 'dist/index.cjs' }, legacy: { type: 'boolean' }, large: { type: 'boolean' }, redact: { type: 'boolean' } } })
 assert(globalThis.gc, 'Use node --expose-gc')
 const { patchEventEmitter, patchHistoryPlugin } = createRequire(import.meta.url)(resolve(values.build))
 const repl = await MongoMemoryReplSet.create({ binary: { version: '8.2.6' }, replSet: { count: 1 } })
@@ -15,13 +15,16 @@ try {
   const db = 'array_snapshots'
   await mongoose.connect(repl.getUri(db), { monitorCommands: true, writeConcern: { w: 1, journal: false } })
   const schema = new mongoose.Schema({ payload: String, tags: [String], items: [{ qty: { type: Number, default: 1 }, name: String }] })
-  schema.plugin(patchHistoryPlugin, { eventUpdated: 'updated' })
+  schema.plugin(patchHistoryPlugin, { eventUpdated: 'updated', eventOmit: values.redact ? ['payload'] : undefined })
   const Item = mongoose.model('ArrayCost', schema)
   const History = mongoose.model('History')
   await Promise.all([Item.init(), History.init()])
   const meter = createMeter(mongoose.connection.getClient(), db)
   const delivered = new Map()
-  patchEventEmitter.on('updated', ({ doc }) => delivered.set(String(doc._id), doc.items.length ? doc.items[0]._id?.toString() : doc.tags[0]))
+  patchEventEmitter.on('updated', ({ doc }) => {
+    if (values.redact) assert(!('payload' in doc))
+    delivered.set(String(doc._id), doc.items.length ? doc.items[0]._id?.toString() : doc.tags[0])
+  })
   const verify = async (size, mode) => {
     assert.equal(delivered.size, size)
     const rows = await History.find().select('collectionId patch').lean()
