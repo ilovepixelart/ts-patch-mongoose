@@ -96,6 +96,15 @@ const findInserted = async <T>(model: Model<T>, filter: Record<string, unknown>,
   return null
 }
 
+// Only find-and-modify commands can return a document. A user field named matchedCount
+// or value must never be interpreted as write metadata on an ordinary returned document.
+const matchedUpdate = (op: string, options: QueryOptions, result: unknown): boolean => {
+  if (!op.startsWith('find')) return (result as { matchedCount?: number }).matchedCount !== 0
+  if (result === null) return false
+  if (options.includeResultMetadata || options.rawResult) return (result as { value: unknown }).value !== null
+  return true
+}
+
 export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
   schema.pre(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
     const options = this.getOptions()
@@ -133,8 +142,10 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const { pendingUpdates } = this._context
     delete this._context.pendingUpdates
-    for (const { original, updated } of pendingUpdates ?? []) {
-      await updatePatch(opts, this._context, updated, original)
+    if (pendingUpdates && matchedUpdate(this.op, options, result)) {
+      for (const { original, updated } of pendingUpdates) {
+        await updatePatch(opts, this._context, updated, original)
+      }
     }
 
     if (!this._context.isNew) return
