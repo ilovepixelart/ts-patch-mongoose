@@ -9,7 +9,19 @@ type PendingSave<T> = { context: PatchContext<T>; current: HydratedDocument<T>; 
 // What pre('save') captured, recorded by post('save'), which runs only once the write succeeded.
 const pending = new WeakMap<object, PendingSave<unknown>>()
 
+// Only request native BSON Long values for schemas that declare BigInt.
+const hasBigInt = (schema: Schema, seen = new Set<Schema>()): boolean => {
+  if (seen.has(schema)) return false
+  seen.add(schema)
+  return Object.values(schema.paths).some((path) => {
+    const type = path as { instance: string; schema?: Schema; getEmbeddedSchemaType?: () => { instance: string } | undefined; $embeddedSchemaType?: { instance: string } }
+    const element = type.getEmbeddedSchemaType?.() ?? type.$embeddedSchemaType
+    return type.instance === 'BigInt' || element?.instance === 'BigInt' || (type.schema && hasBigInt(type.schema, seen))
+  })
+}
+
 export const saveHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
+  const readOptions = hasBigInt(schema as Schema) ? { useBigInt64: true } : {}
   schema.pre('save', async function () {
     if (this.constructor.name !== 'model') return
 
@@ -23,7 +35,7 @@ export const saveHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>
       createdDocs: [current],
     }
 
-    const original = this.isNew ? undefined : ((await model.findById(current._id).lean().exec()) as HydratedDocument<T> | null)
+    const original = this.isNew ? undefined : ((await model.findById(current._id, null, readOptions).lean().exec()) as HydratedDocument<T> | null)
     pending.set(this, { context, current, original } as PendingSave<unknown>)
   })
 
