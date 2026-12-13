@@ -177,6 +177,39 @@ describe('whole-array writes to schema-hidden route keys', () => {
     ])
   })
 
+  it('keeps hidden ObjectId arrays out of the comparison projection', async () => {
+    const schema = new Schema({ refs: { type: [Schema.Types.ObjectId], select: false } })
+    schema.plugin(patchHistoryPlugin, { eventUpdated: 'route-change' })
+    const Links = model('HiddenLinks', schema)
+    const previous = new Types.ObjectId()
+    const next = new Types.ObjectId()
+    await Links.collection.insertOne({ _id, refs: [previous] })
+    const read = vi.spyOn(Links.collection, 'find')
+    await Links.updateOne({ _id }, { $set: { refs: [next] } })
+    expect(read.mock.calls[0][1]?.projection?.refs).toBe(0)
+    expect(notify.mock.calls[0][0].oldDoc).not.toHaveProperty('refs')
+    expect((await Links.collection.findOne({ _id }))?.refs).toEqual([next])
+    expect(JSON.stringify((await HistoryModel.findOne().orFail()).patch)).not.toContain(String(previous))
+  })
+
+  it('releases snapshots when later middleware disables recording', async () => {
+    const schema = new Schema({ routes: { type: [String], select: false } })
+    schema.plugin(patchHistoryPlugin, { eventUpdated: 'route-change', eventDeleted: 'route-change' })
+    schema.pre(['updateMany', 'deleteMany'], function () {
+      this.setOptions({ ignoreHook: true })
+    })
+    const Silent = model('SilentRoutes', schema)
+    await Silent.collection.insertOne({ _id, routes: ['old'] })
+    const update = Silent.updateMany({ _id }, { $set: { routes: ['new'] } })
+    expect((await update).modifiedCount).toBe(1)
+    const remove = Silent.deleteMany({ _id })
+    expect((await remove).deletedCount).toBe(1)
+    expect(remove).not.toHaveProperty('_context.deletedDocs')
+    expect(update).not.toHaveProperty('_context.pendingUpdates')
+    expect(notify).not.toHaveBeenCalled()
+    expect(await HistoryModel.countDocuments()).toBe(0)
+  })
+
   it('keeps hidden document arrays outside primitive comparisons', async () => {
     const leg = new Schema({ key: String }, { _id: false })
     const nested = new Schema({ legs: { type: [leg], select: false } })

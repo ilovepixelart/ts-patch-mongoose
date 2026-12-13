@@ -390,12 +390,12 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
   })
 
   schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: UpdateContext<T>, result: unknown) {
-    const options = this.getOptions()
-    if (isHookIgnored(options)) return
     if (!this._context) return
 
     const { pendingUpdates, filteredOriginals } = this._context
     releaseSnapshots(this)
+    const options = this.getOptions()
+    if (isHookIgnored(options)) return
     if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
       const single = isSingle(this.op)
       const id = returnedId(this.op, options, result)
