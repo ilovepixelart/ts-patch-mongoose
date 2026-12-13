@@ -277,7 +277,7 @@ const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>
     if (hidden.length) {
       // Drop equal arrays as each result arrives, then deliver in original order.
       const before = new Map(batch.map((doc) => [String(doc._id), doc]))
-      await eachHiddenSnapshot(read.lean(), (doc) => {
+      await eachHiddenSnapshot(read.lean<{ _id: unknown }[]>(), (doc) => {
         const id = String(doc._id)
         const original = before.get(id)
         if (original) excludeUnchanged(hidden, original, doc)
