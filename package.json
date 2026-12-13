@@ -98,6 +98,8 @@
     "bench:queue": "npm run tools:build && npm run build && node --expose-gc .tool-build/bench/transaction-queue.mjs",
     "bench:transactions": "npm run tools:build && npm run build && node .tool-build/bench/concurrent-replay.mjs --transactions",
     "bench:concurrent": "npm run tools:build && npm run build && node .tool-build/bench/concurrent-replay.mjs",
+    "bench:hidden-bulk": "npm run tools:build && node --expose-gc .tool-build/bench/hidden-bulk.mjs",
+    "bench:hidden-arrays": "npm run tools:build && node .tool-build/bench/hidden-arrays.mjs",
     "bench:version-writers": "npm run tools:build && node .tool-build/bench/version-writers.mjs"
   },
   "devDependencies": {
