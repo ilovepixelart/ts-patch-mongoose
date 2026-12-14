@@ -108,9 +108,19 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
 
     if (history && !isEmpty(bulk)) {
       const onError = opts.onError ?? console.error
-      await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
+      const result = await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
         reportWriteFailure(error, onError)
       })
+      if (!result) continue
+      // Unordered bulkWrite can resolve after dropping invalid snapshots.
+      // Older Mongoose versions omit the errors when every row is invalid.
+      const errors = (result as { mongoose?: { validationErrors?: (Error | { error: Error })[] } }).mongoose?.validationErrors
+      if (errors?.length) {
+        // Mongoose 6 may wrap each error with the original operation index.
+        for (const entry of errors) reportWriteFailure('error' in entry ? entry.error : entry, onError)
+      } else if (result.insertedCount === 0) {
+        reportWriteFailure(new Error('No history snapshots were inserted'), onError)
+      }
     }
   }
 }
