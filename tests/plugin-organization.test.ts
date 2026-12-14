@@ -149,12 +149,17 @@ describe('plugin — organization e2e lifecycle', () => {
     await mongoose.connection.collection('history').deleteMany({})
   })
 
-  const makeOrg = () => ({
+  const basicOrg = () => ({
     name: 'Acme Corp',
     slug: `acme-${Date.now()}`,
     externalId: '550e8400-e29b-41d4-a716-446655440000',
     active: true,
     contact: { label: 'Primary', phone: '+1-555-0100', website: 'https://acme.com' },
+    seatCount: 25,
+  })
+
+  const makeOrg = () => ({
+    ...basicOrg(),
     billing: {
       plan: 'pro' as 'free' | 'starter' | 'pro' | 'enterprise',
       mrr: mongoose.Types.Decimal128.fromString('499.00'),
@@ -186,8 +191,13 @@ describe('plugin — organization e2e lifecycle', () => {
     featureFlags: { betaDashboard: true, newBilling: false, aiAssistant: { enabled: true, model: 'claude' } },
     logo: Buffer.from('fake-png-data'),
     notes: 'Internal: VIP customer, handle with care',
-    seatCount: 25,
   })
+
+  const expectAuditFields = (entry: { user?: object; reason?: string; metadata?: object } | null) => {
+    expect(entry?.user).toEqual({ userId: 'system', role: 'service-account' })
+    expect(entry?.reason).toBe('api-call')
+    expect(entry?.metadata).toEqual({ service: 'org-service', requestId: 'req-123' })
+  }
 
   it('should create organization and record full history', async () => {
     const org = await OrganizationModel.create(makeOrg())
@@ -196,8 +206,18 @@ describe('plugin — organization e2e lifecycle', () => {
     expect(history).toHaveLength(1)
 
     const [entry] = history
-    expect(entry?.op).toBe('create')
-    expect(entry?.version).toBe(0)
+    expectAuditFields(entry)
+    expect(entry).toMatchObject({
+      op: 'create',
+      version: 0,
+      modelName: 'Organization',
+      collectionName: 'organizations',
+      collectionId: org._id,
+      patch: [],
+      createdAt: expect.any(Date),
+      updatedAt: expect.any(Date),
+    })
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith(ORG_CREATED, expect.objectContaining({ doc: expect.objectContaining({ name: 'Acme Corp' }) }))
 
     const doc = entry?.doc as Record<string, unknown>
     expect(doc.name).toBe('Acme Corp')
@@ -218,6 +238,7 @@ describe('plugin — organization e2e lifecycle', () => {
     expect(doc).not.toHaveProperty('notes')
     expect(doc).not.toHaveProperty('__v')
     expect(doc).not.toHaveProperty('createdAt')
+    expect(doc).not.toHaveProperty('updatedAt')
   })
 
   it('should track billing plan upgrade via save', async () => {
@@ -305,6 +326,7 @@ describe('plugin — organization e2e lifecycle', () => {
 
     const updates = await HistoryModel.find({ op: 'updateOne', collectionId: org._id })
     expect(updates).toHaveLength(1)
+    expectAuditFields(updates[0])
     assertPatchValue(updates[0], '/active', false)
 
     await OrganizationModel.deleteOne({ _id: org._id }).exec()
@@ -546,7 +568,7 @@ describe('plugin — organization e2e lifecycle', () => {
   })
 
   it('$inc — should track numeric increment with correct post-update value', async () => {
-    const org = await OrganizationModel.create(makeOrg())
+    const org = await OrganizationModel.create(basicOrg())
     expect(org.seatCount).toBe(25)
 
     await OrganizationModel.updateOne({ _id: org._id }, { $inc: { seatCount: 10 } }).exec()
@@ -559,7 +581,7 @@ describe('plugin — organization e2e lifecycle', () => {
   })
 
   it('$mul — should track numeric multiply with correct post-update value', async () => {
-    const org = await OrganizationModel.create(makeOrg())
+    const org = await OrganizationModel.create(basicOrg())
 
     await OrganizationModel.updateOne({ _id: org._id }, { $mul: { seatCount: 2 } }).exec()
 
@@ -571,7 +593,7 @@ describe('plugin — organization e2e lifecycle', () => {
   })
 
   it('$min — should track conditional numeric update', async () => {
-    const org = await OrganizationModel.create(makeOrg())
+    const org = await OrganizationModel.create(basicOrg())
 
     await OrganizationModel.updateOne({ _id: org._id }, { $min: { seatCount: 5 } }).exec()
 
@@ -692,106 +714,18 @@ describe('plugin — organization e2e lifecycle', () => {
     assertPatchPathPrefix(update, '/team')
   })
 
-  // --- getUser / getReason / getMetadata ---
-
-  it('create history should contain user, reason, and metadata', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    const [entry] = await HistoryModel.find({ collectionId: org._id })
-    expect(entry?.user).toEqual({ userId: 'system', role: 'service-account' })
-    expect(entry?.reason).toBe('api-call')
-    expect(entry?.metadata).toEqual({ service: 'org-service', requestId: 'req-123' })
-  })
-
-  it('update history should contain user, reason, and metadata', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    org.name = 'Updated Corp'
-    await org.save()
-
-    const update = await HistoryModel.findOne({ op: 'update', collectionId: org._id })
-    expect(update?.user).toEqual({ userId: 'system', role: 'service-account' })
-    expect(update?.reason).toBe('api-call')
-    expect(update?.metadata).toEqual({ service: 'org-service', requestId: 'req-123' })
-  })
-
-  it('delete history should contain user, reason, and metadata', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    await OrganizationModel.deleteOne({ _id: org._id }).exec()
-
-    const deletion = await HistoryModel.findOne({ op: 'deleteOne', collectionId: org._id })
-    expect(deletion?.user).toEqual({ userId: 'system', role: 'service-account' })
-    expect(deletion?.reason).toBe('api-call')
-    expect(deletion?.metadata).toEqual({ service: 'org-service', requestId: 'req-123' })
-  })
-
-  it('updateOne history should contain user, reason, and metadata', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    await OrganizationModel.updateOne({ _id: org._id }, { name: 'Query Updated' }).exec()
-
-    const update = await HistoryModel.findOne({ op: 'updateOne', collectionId: org._id })
-    expect(update?.user).toEqual({ userId: 'system', role: 'service-account' })
-    expect(update?.reason).toBe('api-call')
-    expect(update?.metadata).toEqual({ service: 'org-service', requestId: 'req-123' })
-  })
-
-  // --- History record structure ---
-
-  it('create history should contain doc snapshot, no patch array', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    const [entry] = await HistoryModel.find({ collectionId: org._id })
-    expect(entry?.op).toBe('create')
-    expect(entry?.modelName).toBe('Organization')
-    expect(entry?.collectionName).toBe('organizations')
-    expect(entry?.collectionId).toEqual(org._id)
-    expect(entry?.version).toBe(0)
-    expect(entry?.doc).toHaveProperty('name', 'Acme Corp')
-    expect(entry?.patch).toEqual([])
-    expect(entry?.createdAt).toBeInstanceOf(Date)
-    expect(entry?.updatedAt).toBeInstanceOf(Date)
-  })
-
-  it('update history should contain JSON patch, no doc snapshot', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    org.name = 'Changed'
-    await org.save()
-
-    const update = await HistoryModel.findOne({ op: 'update', collectionId: org._id })
-    expect(update?.doc).toBeUndefined()
-    expect(update?.patch).toBeInstanceOf(Array)
-    assertPatchValue(update, '/name', 'Changed')
-  })
-
-  it('delete history should contain doc snapshot, no patch array', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    await OrganizationModel.deleteOne({ _id: org._id }).exec()
-
-    const deletion = await HistoryModel.findOne({ op: 'deleteOne', collectionId: org._id })
-    expect(deletion?.doc).toHaveProperty('name', 'Acme Corp')
-    expect(deletion?.patch).toEqual([])
-  })
-
-  // --- Event payloads ---
-
-  it('create event should emit with { doc } payload', async () => {
-    await OrganizationModel.create(makeOrg())
-
-    expect(em.emit).toHaveBeenCalledWith(ORG_CREATED, expect.objectContaining({ doc: expect.objectContaining({ name: 'Acme Corp' }) }))
-  })
-
-  it('update event should emit with { doc, oldDoc, patch } payload', async () => {
+  it('records metadata, patch and event for a saved change', async () => {
     const org = await OrganizationModel.create(makeOrg())
     vi.mocked(em.emit).mockClear()
-
     org.name = 'New Name'
     await org.save()
 
-    expect(em.emit).toHaveBeenCalledWith(
+    const update = await HistoryModel.findOne({ op: 'update', collectionId: org._id }).orFail()
+    expectAuditFields(update)
+    expect(update.doc).toBeUndefined()
+    expect(update.patch).toBeInstanceOf(Array)
+    assertPatchValue(update, '/name', 'New Name')
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith(
       ORG_UPDATED,
       expect.objectContaining({
         oldDoc: expect.objectContaining({ name: 'Acme Corp' }),
@@ -799,27 +733,6 @@ describe('plugin — organization e2e lifecycle', () => {
         patch: expect.arrayContaining([expect.objectContaining({ path: '/name', op: 'replace', value: 'New Name' })]),
       }),
     )
-  })
-
-  it('delete event should emit with { oldDoc } payload', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-    vi.mocked(em.emit).mockClear()
-
-    await OrganizationModel.deleteOne({ _id: org._id }).exec()
-
-    expect(em.emit).toHaveBeenCalledWith(ORG_DELETED, expect.objectContaining({ oldDoc: expect.objectContaining({ name: 'Acme Corp' }) }))
-  })
-
-  // --- Omit behavior ---
-
-  it('omitted fields should never appear in create history doc', async () => {
-    const org = await OrganizationModel.create(makeOrg())
-
-    const [entry] = await HistoryModel.find({ collectionId: org._id })
-    expect(entry?.doc).not.toHaveProperty('notes')
-    expect(entry?.doc).not.toHaveProperty('__v')
-    expect(entry?.doc).not.toHaveProperty('createdAt')
-    expect(entry?.doc).not.toHaveProperty('updatedAt')
   })
 
   it('omitted fields should never appear in update patch paths', async () => {
@@ -838,12 +751,16 @@ describe('plugin — organization e2e lifecycle', () => {
     expect(paths).not.toContain('/updatedAt')
   })
 
-  it('omitted fields should never appear in delete history doc', async () => {
+  it('records delete metadata and the redacted snapshot in history and events', async () => {
     const org = await OrganizationModel.create(makeOrg())
 
+    vi.mocked(em.emit).mockClear()
     await OrganizationModel.deleteOne({ _id: org._id }).exec()
 
     const deletion = await HistoryModel.findOne({ op: 'deleteOne', collectionId: org._id })
+    expectAuditFields(deletion)
+    expect(deletion).toMatchObject({ doc: expect.objectContaining({ name: 'Acme Corp' }), patch: [] })
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith(ORG_DELETED, expect.objectContaining({ oldDoc: expect.objectContaining({ name: 'Acme Corp' }) }))
     expect(deletion?.doc).not.toHaveProperty('notes')
     expect(deletion?.doc).not.toHaveProperty('__v')
     expect(deletion?.doc).not.toHaveProperty('createdAt')

@@ -77,18 +77,18 @@ import type { Types } from 'mongoose'
 export type Book = {
   title: string
   description?: string
+  revision: number
   authorId: Types.ObjectId
   createdAt?: Date
   updatedAt?: Date
 }
 ```
 
-Set up your mongoose model in `Book.ts`
+Set up your Mongoose model in `Book.ts`. The example uses your application’s `httpContext` and `SomeOtherModel`. Supply the schema type explicitly when registering typed callbacks with `Schema.plugin`.
 
 ```typescript
 import { Schema, model } from 'mongoose'
 
-import type { HydratedDocument } from 'mongoose'
 import type { Book } from '../types'
 
 import { patchHistoryPlugin, setPatchHistoryTTL } from 'ts-patch-mongoose'
@@ -113,13 +113,14 @@ const BookSchema = new Schema<Book>({
   description: {
     type: String,
   },
+  revision: { type: Number, default: 0 },
   authorId: {
     type: Schema.Types.ObjectId,
     required: true
   }
 }, { timestamps: true })
 
-BookSchema.plugin(patchHistoryPlugin, {
+BookSchema.plugin(patchHistoryPlugin<Book>, {
   // Provide your event constants to plugin
   eventCreated: BOOK_CREATED,
   eventUpdated: BOOK_UPDATED,
@@ -133,28 +134,28 @@ BookSchema.plugin(patchHistoryPlugin, {
 
   // Code below is an abstract example, you can use any other way to get user, reason, metadata
   // These three properties will be added to patch history document automatically and gives you flexibility to track who, why and when made changes to your documents
-  getUser: async (doc: HydratedDocument<Book>) => {
+  getUser: async () => {
     // For example: get user from http context
     // You should return an object, in case you want to save user to patch history
     return httpContext.get('user') as Record<string, unknown>
   },
 
   // Reason for the document change (create/update/delete) like: 'Excel upload', 'Manual update', 'API call', etc.
-  getReason: async (doc: HydratedDocument<Book>) => {
+  getReason: async () => {
     // For example: get reason from http context, or any other place of your application
     // You should return a string, in case you want to save reason to patch history
     return httpContext.get('reason') as string
   },
 
   // You can provide any information you want to save along with patch history
-  getMetadata: async (doc: HydratedDocument<Book>) => {
+  getMetadata: async () => {
     // For example: get metadata from http context, or any other place of your application
     // You should return an object, in case you want to save metadata to patch history
     return httpContext.get('metadata') as Record<string, unknown>
   },
 
   // Do something before deleting documents
-  // This method will be executed before deleting document or documents and always returns a non-empty array of documents
+  // The hook receives a nonempty array of snapshots. Throw to stop the delete.
   preDelete: async (docs) => {
     const bookIds = docs.map((doc) => doc._id)
     await SomeOtherModel.deleteMany({ bookId: { $in: bookIds } })
@@ -176,6 +177,8 @@ const Book = model('Book', BookSchema)
 
 export default Book
 ```
+
+Treat event documents and getter inputs as snapshots. The TypeScript declarations retain `HydratedDocument<T>` for compatibility, but the plugin also passes plain objects. Use the fields you need and account for projections and omissions. Avoid calling document methods such as `save()` on these values. The `preDelete` callback receives clones of the selected snapshots.
 
 ## Delete targets and cascades
 
@@ -237,7 +240,9 @@ await withPatchTransaction(
 
 The plugin processes up to 500 candidate documents at a time. It skips empty patches, emits events in document order, then looks up the latest versions and inserts the history rows for that batch. A listener can run before earlier rows in the same batch reach the database.
 
-History inserts are unordered. If MongoDB accepts only part of a batch, the plugin calls `onError` for each rejected row and does not retry the batch. An error without row details is reported once for the batch. Valid rows can succeed even when another row fails validation.
+Update history inserts are unordered. Outside `withPatchTransaction`, if MongoDB accepts only part of a batch, the plugin calls `onError` for each rejected row and does not retry the batch. An error without row details is reported once for the batch. Valid rows can succeed even when another row fails validation.
+
+For create and delete history, Mongoose can complete an unordered write after rejecting invalid snapshots. Outside `withPatchTransaction`, the plugin reports each returned validation error through `onError` and retains the valid rows. Older Mongoose versions can return only a zero insert count when all snapshots fail. In that case the plugin reports one batch error. Inside `withPatchTransaction`, the first reported error aborts the attempt and discards its queued events.
 
 ## Update version numbers
 
@@ -258,7 +263,7 @@ Deploy the index and upgrade all writers before relying on uniqueness. On a coll
 
 Save, update and delete snapshots use the session supplied on the write, including matched upserts and reads of newly inserted documents. Passing a session on a query alone does not enlist the history writes. With `transactionAsyncLocalStorage` enabled and `connection.transaction()`, Mongoose also supplies the session to history operations on the same connection. Otherwise history can survive a rollback.
 
-By default, events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. For work that must happen only after commit, set `ignoreEvent: true` on the write and publish after the transaction resolves, or store an outbox entry in the same transaction.
+By default, events are delivered during the write. An abort cannot retract a delivered event, and a transaction retry may deliver it again. On update and delete queries, `ignoreEvent: true` suppresses events and `ignorePatchHistory: true` skips recording. Setting both or using `ignoreHook: true` also skips `preDelete`. These query flags do not control `save()` or `insertMany()`. For work that must happen only after commit, use the helper below or store an outbox entry in the same transaction.
 
 Use `withPatchTransaction` for in-process delivery after a successful commit. It runs `connection.transaction()`, returns the callback result and buffers events in callback order. An aborted attempt discards its events. A driver retry gets a fresh queue.
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { patchEventEmitter } from '../src/index'
-import { emitEvent } from '../src/patch'
+import { emitEvent } from '../src/patch-events'
 
 describe('em', () => {
   afterEach(() => {

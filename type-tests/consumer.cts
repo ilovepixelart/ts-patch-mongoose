@@ -8,6 +8,7 @@ const options: plugin.PluginOptions<RecordShape> = {
   eventOmit: ['code'],
 }
 plugin.patchHistoryPlugin(schema, options)
+export const resetTTL: Promise<void> = plugin.setPatchHistoryTTL(0)
 declare const connection: mongoose.Connection
 export const result: Promise<string> = plugin.withPatchTransaction(connection, async () => 'done')
 // @ts-expect-error Metadata must be a record.

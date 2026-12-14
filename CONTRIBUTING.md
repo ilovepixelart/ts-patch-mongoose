@@ -20,6 +20,8 @@ npm test               # run tests with coverage
 npm run build          # build with pkgroll
 ```
 
+The build keeps the CommonJS implementation and both declaration formats from pkgroll. A small ESM entry re-exports the same runtime objects. When adding public exports, update `tools/esm-entry.mts` and `e2e/consumer/mixed.mts`. The packed consumer tests check both load orders in fresh processes.
+
 ## Before Submitting a PR
 
 1. Run the full check: `npm run type:check && npm run type:check:tests && npm run biome && npm test && npm run test:e2e:tools && npm run build && npm run type:check:consumer`

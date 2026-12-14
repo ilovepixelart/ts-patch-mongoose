@@ -167,6 +167,11 @@ const main = async () => {
     console.log(`[e2e] candidate ${PACKAGE}@${candidate.installed}, baseline ${PACKAGE}@${baseline.installed}, mongoose ${candidate.mongoose}`)
     const installedMongoose = [candidate, baseline].map(({ name, mongoose }) => ({ name, version: mongoose }))
     failures.push(...versionMismatches('mongoose', mongooseVersion, installedMongoose))
+    // A consumer may import the package while a dependency requires it.
+    // Check only the candidate so older published baselines remain usable.
+    for (const first of ['esm', 'cjs']) {
+      await phase(`loaded both formats (${first} first)`, () => exec(process.execPath, ['mixed.mjs', first], { cwd: candidate.dir, env: runEnv }))
+    }
     await phase('MongoDB binary ready', () => exec(process.execPath, [join('node_modules', 'mongodb-memory-server', 'postinstall.js')], { cwd: candidate.dir, env }))
 
     const [candidateCjs, candidateEsm, baselineCjs, baselineEsm] = await phase('ran the scenarios through require and import', () =>
