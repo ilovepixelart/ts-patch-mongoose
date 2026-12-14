@@ -1,6 +1,6 @@
 // Compile against the built package through its public ESM entry.
 import { type ClientSession, type Connection, Schema } from 'mongoose'
-import { type PatchEvent, type PluginOptions, patchEventEmitter, patchHistoryPlugin, withPatchTransaction } from 'ts-patch-mongoose'
+import { type Duration, type PatchEvent, type PluginOptions, patchEventEmitter, patchHistoryPlugin, setPatchHistoryTTL, withPatchTransaction } from 'ts-patch-mongoose'
 
 type Book = { title: string; revision: number }
 const schema = new Schema<Book>({ title: String, revision: Number })
@@ -14,7 +14,11 @@ const options: PluginOptions<Book> = {
   },
   onError: (error) => error.message,
 }
-patchHistoryPlugin(schema, options)
+schema.plugin(patchHistoryPlugin<Book>, options)
+const ttl: Duration = '1 month'
+export const expiration: Promise<void> = setPatchHistoryTTL(ttl, (error) => error.message)
+// @ts-expect-error A duration requires a recognized unit.
+setPatchHistoryTTL('1 fortnight')
 patchEventEmitter.on('changed', (event: PatchEvent<Book>) => {
   event.oldDoc?.revision.toFixed()
   event.doc?.title.toLowerCase()

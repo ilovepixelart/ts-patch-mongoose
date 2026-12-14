@@ -9,6 +9,7 @@ describe('event-only omissions', () => {
   const db = server('event-omit')
   const notify = vi.fn()
   const metadata = vi.fn(() => ({}))
+  const preDelete = vi.fn(async (_docs: unknown[]) => {})
   const schema = new mongoose.Schema({ internal: String, name: String, details: [{ token: String, label: String }], tags: { type: Map, of: String } })
   schema.plugin(patchHistoryPlugin, {
     eventCreated: 'filtered',
@@ -17,6 +18,7 @@ describe('event-only omissions', () => {
     omit: ['internal'],
     eventOmit: ['details.token', 'tags.a/b'],
     getMetadata: metadata,
+    preDelete,
   })
   const Item = mongoose.model('FilteredItem', schema)
   beforeAll(async () => {
@@ -28,6 +30,20 @@ describe('event-only omissions', () => {
     await db.destroy()
   })
   const seed = () => Item.create({ internal: 'private', name: 'a', details: [{ token: 'secret1', label: 'visible' }], tags: { 'a/b': 'secret2', public: 'keep' } })
+  it('distinguishes serialized event IDs from raw snapshot IDs passed to callbacks', async () => {
+    const item = await seed()
+    await Item.deleteOne({ _id: item._id })
+    const [created, deleted] = notify.mock.calls
+    expect(created[0].doc._id).toBe(String(item._id))
+    expect(deleted[0].oldDoc._id).toBe(String(item._id))
+    const [candidates] = preDelete.mock.calls[0]
+    expect(candidates).toHaveLength(1)
+    for (const snapshot of [candidates[0], ...metadata.mock.calls.map((call) => call.at(0))]) {
+      expect(snapshot).toMatchObject({ _id: item._id, internal: 'private' })
+      expect(snapshot).not.toHaveProperty('save')
+    }
+  })
+
   it('filters both sides of changes and values inside added and removed objects', async () => {
     const doc = await seed()
     await Item.updateOne({ _id: doc._id }, { $set: { name: 'b', 'tags.a/b': 'secret3', 'details.0.token': 'secret4' } })

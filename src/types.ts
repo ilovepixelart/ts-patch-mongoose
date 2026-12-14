@@ -16,6 +16,7 @@ export interface History {
   updatedAt?: Date
 }
 
+/** Event snapshots may be plain objects. With eventOmit, values are JSON-serialized and fields may be absent. */
 export interface PatchEvent<T> {
   oldDoc?: HydratedDocument<T>
   doc?: HydratedDocument<T>
@@ -42,6 +43,7 @@ export type User = Record<string, unknown>
 
 export type Metadata = Record<string, unknown>
 
+/** Getter and preDelete inputs can be plain snapshots. Use data fields without assuming Mongoose document methods are available. */
 export interface PluginOptions<T> {
   modelName?: string
   collectionName?: string
@@ -54,6 +56,7 @@ export interface PluginOptions<T> {
   omit?: string[]
   eventOmit?: string[]
   patchHistoryDisabled?: boolean
+  /** Receives a nonempty array of cloned snapshots before deletion. Reject to stop the write. */
   preDelete?: (docs: HydratedDocument<T>[]) => Promise<void>
   onError?: (error: Error) => void
 }
