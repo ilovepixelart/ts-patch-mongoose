@@ -42,9 +42,15 @@ describe('history replay with competing writers', () => {
   it('skips a stale bulk prediction when the competing writer already set every value', async () => {
     const ids = [new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()]
     await Item.collection.insertMany(ids.map((_id) => ({ _id, n: 0 })))
-    synchronizeSnapshots()
-    const results = await Promise.all(ids.map(() => Item.updateMany({ _id: { $in: ids } }, { $set: { n: 1 } }).exec()))
-    expect(results.map((result) => result.modifiedCount).sort()).toEqual([0, 2])
+    const setAll = () => Item.updateMany({ _id: { $in: ids } }, { $set: { n: 1 } }).exec()
+    // MongoDB can interleave two bulk writes per document. Finish the competitor
+    // after the first snapshot but before the stale writer reaches MongoDB.
+    ready = async () => {
+      ready = async () => {}
+      expect((await setAll()).modifiedCount).toBe(2)
+    }
+    expect((await setAll()).modifiedCount).toBe(0)
+    expect(await Item.countDocuments({ _id: { $in: ids }, n: 1 })).toBe(2)
     expect(errors).not.toHaveBeenCalled()
     expect(notify).toHaveBeenCalledTimes(2)
     for (const id of ids) expect(await HistoryModel.countDocuments({ collectionId: id })).toBe(1)

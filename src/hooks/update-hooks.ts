@@ -4,9 +4,12 @@ import { applyUpdate, numericAllowList } from '../assign-update'
 import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
 import { createPatch, updatePatches } from '../patch'
 import { isMongoose6 } from '../version'
+import { applyHiddenAssignments, captureHiddenArrays, excludeUnchanged, hiddenArrays, reuseHiddenArrays } from './hidden-arrays'
 
 import type { HydratedDocument, Model, MongooseQueryMiddleware, QueryOptions, UpdateQuery, UpdateWithAggregationPipeline } from 'mongoose'
 import type { HookContext, PluginOptions } from '../types'
+
+type UpdateContext<T> = HookContext<T> & { _context: { hiddenKeys?: string[] } }
 
 const updateMethods = ['update', 'updateOne', 'replaceOne', 'updateMany', 'findOneAndUpdate', 'findOneAndReplace', 'findByIdAndUpdate']
 const replaceMethods = new Set(['replaceOne', 'findOneAndReplace'])
@@ -47,7 +50,7 @@ export const assignUpdate = <T>(document: HydratedDocument<T>, update: UpdateQue
 // A replacement is the whole new document, built as mongoose builds it before the write: a new document
 // without an _id, with the _id of the document it replaces. Mongoose 6 casts a findOneAndReplace
 // without runValidators as given, so schema defaults apply to it only from mongoose 7.
-const replaceWith = <T>(query: HookContext<T>, document: HydratedDocument<T>, replacement: UpdateQuery<T>): HydratedDocument<T> => {
+const replaceWith = <T>(query: UpdateContext<T>, document: HydratedDocument<T>, replacement: UpdateQuery<T>): HydratedDocument<T> => {
   const model = query.model as Model<T>
   const runValidators = query.getOptions().runValidators ?? model.base.get('runValidators')
   const defaults = !(isMongoose6 && query.op === 'findOneAndReplace' && !runValidators)
@@ -130,17 +133,19 @@ const returnedId = (op: string, options: QueryOptions, result: unknown): unknown
 
 // A write count does not identify which row won. Check the predicted changes
 // against the primary by ID, without re-running a predicate the update may change.
-const verifySingle = async <T>(query: HookContext<T>, updates: Updates<T>): Promise<Updates<T>> => {
+const verifySingle = async <T>(query: UpdateContext<T>, updates: Updates<T>, hidden?: Map<string, number>): Promise<Updates<T>> => {
   const model = query.model as Model<T>
   const matches: Updates<T> = []
   for (const batch of chunk(updates, 500)) {
     const ids = batch.map(({ original }) => original._id)
-    const docs = await model
+    const read = model
       .find({ _id: { $in: ids } } as never)
       .batchSize(ids.length + 1)
       .read('primary')
       .setOptions(sessionOptions(query.getOptions()))
-      .exec()
+    // A default projection would hide the very field that identifies the winner.
+    if (hidden) for (const [key, length] of hidden) read.slice(key, length + 1)
+    const docs = await read.exec()
     const byId = new Map(docs.map((doc) => [String(doc._id), doc.toObject(toObjectOptions)]))
     for (const pair of batch) {
       const stored = byId.get(String(pair.original._id))
@@ -230,10 +235,13 @@ const changedRoots = (update: unknown): Set<string> | undefined => {
 
 // Hydration restores scalar types but invents IDs for existing ID-less elements.
 // Keep touched document arrays exactly as MongoDB stored them.
-const eventSnapshot = <T>(model: Model<T>, roots: Set<string> | undefined) => {
+const eventSnapshot = <T>(model: Model<T>, roots: Set<string> | undefined, hidden: string[]) => {
   const arrays = [...(roots ?? [])].filter((path) => model.schema.path(path) instanceof Schema.Types.DocumentArray)
+  arrays.push(...hidden)
+  // Leave hidden arrays out of hydration so it cannot invent defaults.
+  const projection = hidden.length ? Object.fromEntries(hidden.map((key) => [key, 0])) : undefined
   return (doc: HydratedDocument<T>) => {
-    const snapshot = model.hydrate(doc).toObject(toObjectOptions) as HydratedDocument<T>
+    const snapshot = model.hydrate(doc, projection).toObject(toObjectOptions) as HydratedDocument<T>
     for (const path of arrays) {
       if (Object.hasOwn(doc, path)) Reflect.set(snapshot, path, Reflect.get(doc, path))
     }
@@ -241,23 +249,43 @@ const eventSnapshot = <T>(model: Model<T>, roots: Set<string> | undefined) => {
   }
 }
 
-const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
+// Mongoose 6 cursors reapply schema exclusions over explicit projections.
+// Later versions can process hidden values without holding a full result set.
+const eachHiddenSnapshot = async <T>(read: { exec(): Promise<T[]>; cursor(): { eachAsync(fn: (doc: T) => void): Promise<unknown> } }, accept: (doc: T) => void) => {
+  if (isMongoose6) {
+    for (const doc of await read.exec()) accept(doc)
+  } else await read.cursor().eachAsync(accept)
+}
+
+const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
   const model = query.model as Model<T>
   const roots = changedRoots(query.getUpdate())
   const readOptions = { ...sessionOptions(query.getOptions()), ...arithmeticOptions(model.schema, query.getUpdate()) }
-  if (!query.getOptions().arrayFilters?.length) query._context.eventSnapshot = eventSnapshot(model, roots)
+  const hidden = query._context.hiddenKeys ?? []
+  if (!query.getOptions().arrayFilters?.length) query._context.eventSnapshot = eventSnapshot(model, roots, hidden)
   const single = isSingle(query.op)
   const candidates: Updates<T> = []
   for (const batch of chunk(originals, 500)) {
     const ids = batch.map((doc) => doc._id)
-    const current = await model
+    const read = model
       .find({ _id: { $in: ids } } as never)
       .batchSize(ids.length + 1)
       .read('primary')
       .setOptions(readOptions)
-      .lean()
-      .exec()
-    const byId = new Map(current.map((doc) => [String(doc._id), doc]))
+    for (const key of hidden) read.select(`+${key}`)
+    const byId = new Map<string, object>()
+    if (hidden.length) {
+      // Drop equal arrays as each result arrives, then deliver in original order.
+      const before = new Map(batch.map((doc) => [String(doc._id), doc]))
+      await eachHiddenSnapshot(read.lean<{ _id: unknown }[]>(), (doc) => {
+        const id = String(doc._id)
+        const original = before.get(id)
+        if (original) excludeUnchanged(hidden, original, doc)
+        byId.set(id, doc)
+      })
+    } else {
+      for (const doc of await read.lean().exec()) byId.set(String(doc._id), doc)
+    }
     const updates = []
     for (const original of batch) {
       const stored = byId.get(String(original._id))
@@ -276,13 +304,13 @@ const recordFiltered = async <T>(query: HookContext<T>, opts: PluginOptions<T>, 
   if (single) await updatePatches(opts, query._context, candidates)
 }
 
-const releaseSnapshots = <T>(query: HookContext<T>): void => {
+const releaseSnapshots = <T>(query: UpdateContext<T>): void => {
   delete query._context?.filteredOriginals
   delete query._context?.pendingUpdates
 }
 
 export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
-  schema.pre(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
+  schema.pre(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: UpdateContext<T>) {
     const options = this.getOptions()
     if (isHookIgnored(options)) return
 
@@ -303,33 +331,71 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     const arithmetic = arithmeticOptions(model.schema, this.getUpdate())
     if (arithmetic || options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
       if (arithmetic) read.setOptions(arithmetic)
+      // Read the same complete values on both sides. A truncated before-image
+      // would make an unchanged candidate look like the winner of updateOne.
+      const write = this.getUpdate()
+      if (isObjectLike(write) && !Array.isArray(write)) {
+        const fields = isObjectLike(write.$set) ? { ...write, ...write.$set } : write
+        this._context.hiddenKeys = hiddenArrays(model.schema, read, fields, opts.omit, 'readback')
+      }
       // Hydration can invent different default subdocument IDs on each read.
-      this._context.filteredOriginals = await read.read('primary').lean<HydratedDocument<T>[]>().exec()
+      const originals = read.read('primary').lean<HydratedDocument<T>[]>()
+      const hidden = this._context.hiddenKeys
+      if (hidden?.length) {
+        const reuse = reuseHiddenArrays(hidden)
+        const snapshots: HydratedDocument<T>[] = []
+        await eachHiddenSnapshot(originals, (doc) => {
+          reuse(doc)
+          snapshots.push(doc)
+        })
+        this._context.filteredOriginals = snapshots
+      } else this._context.filteredOriginals = await originals.exec()
       return
     }
     const { update, commands } = splitUpdateAndCommands(this.getUpdate())
-    const cursor = read.cursor()
-    await cursor.eachAsync((doc: HydratedDocument<T>) => {
+    const replacing = replaceMethods.has(this.op)
+    const set = commands.find((command) => command.$set)?.$set
+    const fields = isObjectLike(set) ? { ...update, ...set } : update
+    const keys = replacing ? [] : hiddenArrays(model.schema, read, fields, opts.omit)
+    // Simulate only siblings. Mongoose casts the real query once after pre hooks.
+    for (const key of keys) {
+      Reflect.deleteProperty(update, key)
+      if (isObjectLike(set)) Reflect.deleteProperty(set, key)
+    }
+    const capture = (doc: HydratedDocument<T>, stored?: object) => {
       const origDoc = doc.toObject(toObjectOptions) as HydratedDocument<T>
-      const updated = replaceMethods.has(this.op ?? '') ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
+      const updated = replacing ? replaceWith(this, doc, update) : assignUpdate(doc, update, commands)
+      if (stored) captureHiddenArrays(keys, stored, updated)
       this._context.pendingUpdates ??= []
       this._context.pendingUpdates.push({ original: origDoc, updated })
-    })
+    }
+    if (!keys.length) return read.cursor().eachAsync((doc: HydratedDocument<T>) => capture(doc))
+
+    // Hydrate only the normal snapshot. In particular, an absent hidden array
+    // must not acquire a schema default before the comparison.
+    const excluded = Object.fromEntries(keys.map((key) => [key, 0]))
+    const reuse = reuseHiddenArrays(keys)
+    const captureSelected = (stored: object) => {
+      reuse(stored)
+      const projection = { ...read.projection(), ...excluded }
+      capture(model.hydrate(stored, projection), stored)
+    }
+    await eachHiddenSnapshot(read.lean(), captureSelected)
   })
 
   // A failed write or later pre hook skips the normal result handler.
-  schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, function (this: HookContext<T>, error: Error, _result: unknown, next: (error: Error) => void) {
+  schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, function (this: UpdateContext<T>, error: Error, _result: unknown, next: (error: Error) => void) {
     releaseSnapshots(this)
     next(error)
   })
 
-  schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>, result: unknown) {
-    const options = this.getOptions()
-    if (isHookIgnored(options)) return
+  schema.post(updateMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: UpdateContext<T>, result: unknown) {
     if (!this._context) return
 
     const { pendingUpdates, filteredOriginals } = this._context
     releaseSnapshots(this)
+    const options = this.getOptions()
+    if (isHookIgnored(options)) return
     if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
       const single = isSingle(this.op)
       const id = returnedId(this.op, options, result)
@@ -341,9 +407,10 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
       // A competing writer may have already applied the entire batch.
       // A positive count alone cannot identify which candidates changed.
       if (pendingUpdates && (this.op !== 'updateMany' || modified)) {
+        const hidden = applyHiddenAssignments(pendingUpdates, this.getUpdate())
         let targets = pendingUpdates
         if (id !== undefined) targets = pendingUpdates.filter(({ original }) => String(original._id) === String(id))
-        else if (single && pendingUpdates.length > 1) targets = modified ? await verifySingle<T>(this, pendingUpdates) : []
+        else if (single && pendingUpdates.length > 1) targets = modified ? await verifySingle<T>(this, pendingUpdates, hidden) : []
         await updatePatches(opts, this._context, targets)
       }
     }

@@ -1,5 +1,6 @@
 import { toObjectOptions } from '../helpers'
 import { createPatch, updatePatch } from '../patch'
+import { excludeUnchanged, hiddenArrays } from './hidden-arrays'
 
 import type { HydratedDocument, Model, Schema } from 'mongoose'
 import type { PatchContext, PluginOptions } from '../types'
@@ -36,12 +37,13 @@ export const saveHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>
     }
 
     const session = this.$session()
-    const original = this.isNew
-      ? undefined
-      : ((await model
-          .findById(current._id, null, session ? { ...readOptions, session } : readOptions)
-          .lean()
-          .exec()) as HydratedDocument<T> | null)
+    let original: HydratedDocument<T> | null | undefined
+    if (!this.isNew) {
+      const read = model.findById(current._id, null, session ? { ...readOptions, session } : readOptions)
+      const keys = hiddenArrays(model.schema, read, current, opts.omit)
+      original = (await read.lean().exec()) as HydratedDocument<T> | null
+      if (original && keys.length) excludeUnchanged(keys, original, current)
+    }
     pending.set(this, { context, current, original } as PendingSave<unknown>)
   })
 
