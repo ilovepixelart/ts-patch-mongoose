@@ -91,6 +91,7 @@ Mutation testing changes `src/` one small edit at a time and checks that a test 
 locally, not in CI: a full run of either suite takes hours.
 
 - `npm run test:mutation` runs it against the unit and integration suite (`stryker.config.mts`).
+  To check the rules for rereading updates in isolation, run `npm run test:mutation -- --mutate src/hooks/update-readback.ts --testFiles tests/update-readback.test.ts --coverageAnalysis off --concurrency 3`. This runs every focused test against each mutation, including changes evaluated when the module loads.
 - `npm run test:mutation:snapshots` checks array unsets, JSON serialization, empty patch suppression, version conflicts, delete counts and transaction delivery
   against eight focused suites. It fails if a mutation survives or lacks coverage. The configuration resolves
   line ranges from source markers so they follow edits to the surrounding code.
@@ -139,6 +140,8 @@ Run `npm run bench:queue` to stall one key with 1,000 and 5,000 waiting callback
 Run `npm run bench:transactions -- --processes 4 --rounds 3` to compare native driver writes, native writes with a minimal versioned history log, ordinary `withPatchTransaction` calls and calls using the same `serializeBy` key per document. All four modes run transactions on the same replica set. The native log reads the original, increments it, reads the latest version and inserts a row. It checks the version sequence and replays the increments. The write-only control has no history to replay. Plugin cases also verify events, and each keyed worker checks that writes never overlap. `attempts` includes initial callbacks and retries. `conflicts` counts failed update commands with MongoDB error 112. Compare repeated runs on the same driver version. CI checks correctness with four processes and leaves timing and conflict counts ungated.
 
 Run `npm run bench:hidden-bulk` after building to stress hidden arrays in bulk writes. It measures median latency, sampled peak heap growth and heap growth after garbage collection across three runs after a warmup. In each case a scalar changes on every row. The assignment and readback cases also change one array per 100 rows. The benchmark checks database state, history and events. Pass `-- /path/to/dist/index.cjs` for a reference build that reports incorrect events and patches instead of failing on them. Heap figures are workload measurements, not hard limits.
+
+Use `npm run bench:hidden-bulk -- --concurrent` to measure four concurrent writers updating disjoint groups of 48 documents. Each document starts with 28,000 strings. In the partial case only the first string differs per document. In the distinct case every starting string differs per document. Both cases replace every array with the same target and verify each writer's modified count. Allow at least 1 GiB of Node heap for this workload.
 
 Run `npm run bench:hidden-arrays` after building to compare whole-array assignments with ordinary label edits at 1,000, 10,000 and 28,000 strings. The benchmark reports median write latency over nine timed samples after two warmups, database commands and serialized JSON bytes for history and events. Pass `-- /path/to/dist/index.cjs` to measure an older build in a separate process without enforcing the new no-op behavior.
 
