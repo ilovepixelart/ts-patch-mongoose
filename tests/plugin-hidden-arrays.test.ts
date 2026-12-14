@@ -335,6 +335,39 @@ describe('whole-array writes to schema-hidden route keys', () => {
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify.mock.calls[0][0].oldDoc).not.toHaveProperty('routes')
   })
+  it('keeps partially matching private arrays distinct and delivers independent readback arrays', async () => {
+    const schema = new Schema({ routes: { type: [String], select: false }, extra: Schema.Types.Mixed })
+    schema.plugin(patchHistoryPlugin, { eventUpdated: 'route-change' })
+    const Mixed = model('PartialRoutes', schema)
+    const routes = Array.from({ length: 1000 }, (_, i) => String(i))
+    const positions = [undefined, 0, Math.floor(routes.length / 2), routes.length - 1]
+    const docs = positions.map((position) => {
+      const previous = routes.slice()
+      if (position !== undefined) previous[position] = 'private'
+      return { _id: new Types.ObjectId(), routes: previous, extra: 0 }
+    })
+    await Mixed.collection.insertMany(docs)
+    await Mixed.updateMany({}, { $set: { routes, extra: 1 } })
+
+    const rows = await HistoryModel.find().lean()
+    expect(rows).toHaveLength(docs.length)
+    expect(notify).toHaveBeenCalledTimes(docs.length)
+    const payloads = new Set()
+    for (const { _id, routes: previous } of docs) {
+      const changed = previous.includes('private')
+      const row = rows.find((entry) => String(entry.collectionId) === String(_id))
+      const event = notify.mock.calls.find(([event]) => String(event.doc._id) === String(_id))?.[0]
+      expect(row?.patch?.filter((op) => op.path === '/routes')).toEqual(changed ? [{ op: 'add', path: '/routes', value: routes }] : [])
+      expect(event?.patch).toEqual(row?.patch)
+      expect(event.oldDoc).not.toHaveProperty('routes')
+      if (changed) {
+        expect(event.doc.routes).toEqual(routes)
+        payloads.add(event.doc.routes)
+      } else expect(event.doc).not.toHaveProperty('routes')
+    }
+    expect(payloads.size).toBe(3)
+  })
+
   it('keeps equal before-images private and isolates changed payloads across a readback batch', async () => {
     const mixed = new Schema({ routes: { type: [String], select: false }, extra: Schema.Types.Mixed })
     mixed.plugin(patchHistoryPlugin, { eventUpdated: 'route-change' })
