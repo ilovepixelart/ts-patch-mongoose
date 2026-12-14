@@ -7,6 +7,12 @@ import { HistoryModel } from '../src/model'
 import { assertPatchPath, assertPatchPathPrefix, assertPatchValue, findPatch, patchPaths } from './assert-helpers'
 import server from './mongo/server'
 
+const useDatabase = (name: string) => {
+  const instance = server(name)
+  beforeAll(instance.create)
+  afterAll(instance.destroy)
+}
+
 vi.mock('../src/em', () => ({ default: { emit: vi.fn() } }))
 
 // --- Realistic e-commerce schema ---
@@ -196,15 +202,7 @@ const createOrder = () =>
   })
 
 describe('plugin — complex data structures', () => {
-  const instance = server('plugin-complex-data')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-complex-data')
 
   beforeEach(async () => {
     await mongoose.connection.collection('ecomorders').deleteMany({})
@@ -707,15 +705,7 @@ AllTypesSchema.plugin(patchHistoryPlugin, {
 const AllTypesModel = model('AllTypes', AllTypesSchema)
 
 describe('plugin — all mongoose schema types', () => {
-  const instance = server('plugin-all-types')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-all-types')
 
   beforeEach(async () => {
     await mongoose.connection.collection('alltypes').deleteMany({})
@@ -959,15 +949,7 @@ ArticleSchema.plugin(patchHistoryPlugin, { omit: ['__v', 'createdAt', 'updatedAt
 const ArticleModel = model('Article', ArticleSchema)
 
 describe('plugin — populated documents', () => {
-  const instance = server('plugin-populated')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-populated')
 
   beforeEach(async () => {
     await mongoose.connection.collection('authors').deleteMany({})
@@ -1034,15 +1016,7 @@ const ClickEventModel = BaseEventModel.discriminator('ClickEvent', new Schema({ 
 const SignupEventModel = BaseEventModel.discriminator('SignupEvent', new Schema({ username: String, plan: String }))
 
 describe('plugin — discriminators', () => {
-  const instance = server('plugin-discriminators')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-discriminators')
 
   beforeEach(async () => {
     await mongoose.connection.collection('baseevents').deleteMany({})
@@ -1118,15 +1092,7 @@ PostSchema.plugin(patchHistoryPlugin, { omit: ['__v', 'createdAt', 'updatedAt'] 
 const PostModel = model('Post', PostSchema)
 
 describe('plugin — subdocument manipulation', () => {
-  const instance = server('plugin-subdocs')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-subdocs')
 
   beforeEach(async () => {
     await mongoose.connection.collection('posts').deleteMany({})
@@ -1215,15 +1181,7 @@ ProfileSchema.plugin(patchHistoryPlugin, { omit: ['__v', 'createdAt', 'updatedAt
 const ProfileModel = model('Profile', ProfileSchema)
 
 describe('plugin — virtuals, getters, validation', () => {
-  const instance = server('plugin-virtuals')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-virtuals')
 
   beforeEach(async () => {
     await mongoose.connection.collection('profiles').deleteMany({})
@@ -1282,15 +1240,7 @@ describe('plugin — virtuals, getters, validation', () => {
 // --- Concurrent updates & large batch ---
 
 describe('plugin — concurrent updates', () => {
-  const instance = server('plugin-concurrent')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-concurrent')
 
   beforeEach(async () => {
     await mongoose.connection.collection('ecomorders').deleteMany({})
@@ -1348,15 +1298,7 @@ describe('plugin — concurrent updates', () => {
 // --- Additional delete operations ---
 
 describe('plugin — findOneAndDelete / findByIdAndDelete', () => {
-  const instance = server('plugin-deletes')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-deletes')
 
   beforeEach(async () => {
     await mongoose.connection.collection('ecomorders').deleteMany({})
@@ -1404,15 +1346,7 @@ describe('plugin — findOneAndDelete / findByIdAndDelete', () => {
 // --- replaceOne ---
 
 describe('plugin — replaceOne', () => {
-  const instance = server('plugin-complex-data-replace')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-complex-data-replace')
 
   beforeEach(async () => {
     await mongoose.connection.collection('ecomorders').deleteMany({})
@@ -1455,15 +1389,7 @@ describe('plugin — replaceOne', () => {
 // --- Organization e2e lifecycle ---
 
 describe('plugin — organization e2e lifecycle', () => {
-  const instance = server('plugin-org-e2e')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-org-e2e')
 
   beforeEach(async () => {
     await mongoose.connection.collection('organizations').deleteMany({})
@@ -2368,15 +2294,7 @@ EventOnlySchema.plugin(patchHistoryPlugin, {
 const EventOnlyModel = model<Organization>('EventOnlyOrg', EventOnlySchema)
 
 describe('plugin — patchHistoryDisabled (events only, no history)', () => {
-  const instance = server('plugin-events-only')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-events-only')
 
   beforeEach(async () => {
     await mongoose.connection.collection('eventonlyorgs').deleteMany({})
@@ -2493,15 +2411,7 @@ AsyncCallbackSchema.plugin(patchHistoryPlugin, {
 const AsyncCallbackModel = model<Organization>('AsyncCallbackOrg', AsyncCallbackSchema)
 
 describe('plugin — async getUser/getReason/getMetadata', () => {
-  const instance = server('plugin-async-callbacks')
-
-  beforeAll(async () => {
-    await instance.create()
-  })
-
-  afterAll(async () => {
-    await instance.destroy()
-  })
+  useDatabase('plugin-async-callbacks')
 
   beforeEach(async () => {
     await mongoose.connection.collection('asynccallbackorgs').deleteMany({})
