@@ -1,4 +1,4 @@
-import { inject } from 'vitest'
+import { afterAll, beforeAll, inject } from 'vitest'
 
 import mongoose from 'mongoose'
 
@@ -22,3 +22,9 @@ const server = (dbName: string) => {
 }
 
 export default server
+
+export const useDatabase = (name: string) => {
+  const instance = server(name)
+  beforeAll(instance.create)
+  afterAll(instance.destroy)
+}
