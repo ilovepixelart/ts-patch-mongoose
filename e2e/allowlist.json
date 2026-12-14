@@ -1,4 +1,30 @@
 {
   "description": "Intended behaviour differences between this build and the latest published version. Each entry has `scenario` (a scenario id; `*` matches one path segment), optional `mongoose` (a major version or version prefix), `paths` (the difference paths it allows; `*` matches one key or index, `**` any rest of the path, e.g. `$.events[*].payload.doc.**`) and `reason`. A scenario that differs passes only when every path at which it differs is allowed. An entry that allows no difference fails the run: remove it once the change is published.",
-  "entries": []
+  "entries": [
+    {
+      "scenario": "badwrite/save:new/*",
+      "paths": ["$.onError[0]"],
+      "reason": "Report rejected history snapshots for an invalid reason instead of silently dropping them in 4.2.3."
+    },
+    {
+      "scenario": "badwrite/insertMany/*",
+      "paths": ["$.onError[0]", "$.onError[1]"],
+      "reason": "Report rejected history snapshots for an invalid reason instead of silently dropping them in 4.2.3."
+    },
+    {
+      "scenario": "badwrite/upsert:updateOne-insert/*",
+      "paths": ["$.onError[0]"],
+      "reason": "Report rejected history snapshots for an invalid reason instead of silently dropping them in 4.2.3."
+    },
+    {
+      "scenario": "badwrite/deleteOne/*",
+      "paths": ["$.onError[0]"],
+      "reason": "Report rejected history snapshots for an invalid reason instead of silently dropping them in 4.2.3."
+    },
+    {
+      "scenario": "badwrite/deleteMany/*",
+      "paths": ["$.onError[0]", "$.onError[1]"],
+      "reason": "Report rejected history snapshots for an invalid reason instead of silently dropping them in 4.2.3."
+    }
+  ]
 }

@@ -199,21 +199,20 @@ describe('history entries keep the laws of laws/entry.bend', () => {
     )
   }, 60_000)
 
-  // Characterization: an empty modelName option is kept (??) and the history schema requires a name, so
-  // no entry is written. Creates and deletes write through bulkWrite, which skips an invalid document
-  // without an error, so onError hears nothing; an update writes through create, whose validation error
-  // reaches onError.
-  it('characterization: an empty modelName option loses creation entries silently and reports update entries to onError', async () => {
+  // An explicit empty model name wins over the default, but fails history validation.
+  it('reports missing model names for both creation snapshots and updates', async () => {
     const errors: unknown[] = []
     const Empty = make('EntryDocEmptyName', { modelName: '', onError: (error: unknown) => errors.push(error) })
     behaviours = { user: { outcome: { $: 'Undefined' }, async: false }, reason: { outcome: { $: 'Undefined' }, async: false }, metadata: { outcome: { $: 'Undefined' }, async: false } }
     await reset(Empty)
     await Empty.create({ _id: oid(3), f0: 1 })
     expect(await history().countDocuments({})).toBe(0)
-    expect(errors).toEqual([])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toBeInstanceOf(Error)
+    expect((errors[0] as Error).message).toMatch(/modelName|No history snapshots were inserted/)
     await Empty.updateOne({ _id: oid(3) }, { $set: { f0: 2 } })
     expect(await history().countDocuments({})).toBe(0)
-    expect(errors).toHaveLength(1)
-    expect((errors[0] as Error).message).toMatch(/modelName/)
+    expect(errors).toHaveLength(2)
+    expect((errors[1] as Error).message).toMatch(/modelName/)
   })
 })
