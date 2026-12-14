@@ -91,6 +91,7 @@ Mutation testing changes `src/` one small edit at a time and checks that a test 
 locally, not in CI: a full run of either suite takes hours.
 
 - `npm run test:mutation` runs it against the unit and integration suite (`stryker.config.mts`).
+  To check the rules for rereading updates in isolation, run `npm run test:mutation -- --mutate src/hooks/update-readback.ts --testFiles tests/update-readback.test.ts --coverageAnalysis off --concurrency 3`. This runs every focused test against each mutation, including changes evaluated when the module loads.
 - `npm run test:mutation:snapshots` checks array unsets, JSON serialization, empty patch suppression, version conflicts, delete counts and transaction delivery
   against eight focused suites. It fails if a mutation survives or lacks coverage. The configuration resolves
   line ranges from source markers so they follow edits to the surrounding code.
