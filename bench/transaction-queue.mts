@@ -16,6 +16,17 @@ const heap = async () => {
   return process.memoryUsage().heapUsed
 }
 
+// WeakRef targets can survive several GC cycles even after plain, uncancelled
+// work drains. Keep the queue in the same state while allowing a bounded
+// number of extra samples. Each heap() crosses turns before collecting again.
+const sample = async (refs: WeakRef<object>[], expectReleased: boolean) => {
+  for (let attempt = 0; ; attempt++) {
+    const bytes = await heap()
+    const live = refs.filter((ref) => ref.deref() !== undefined).length
+    if (!expectReleased || live === 0 || attempt === 4) return { bytes, live }
+  }
+}
+
 // Isolate the queue from driver pools and network latency. A session only
 // starts when the helper calls transaction(), which the counters verify.
 const run = async (size: number, mode: 'plain' | 'signal' | 'cancel') => {
@@ -61,15 +72,20 @@ const run = async (size: number, mode: 'plain' | 'signal' | 'cancel') => {
   assert.equal(sessions, 1)
   assert.equal(await withPatchTransaction(connection, async () => 42, { serializeBy: 'other' }), 42)
   if (cancel) controller.abort(reason)
-  const stopped = await heap()
-  const retained = refs.filter((ref) => ref.deref()).length
+  // Let cancellation handlers and the promises returned to callers settle before
+  // sampling weak references. The transaction remains blocked throughout.
+  if (cancel && !process.argv[2]) {
+    await setImmediate()
+    assert.equal(cancelled, size)
+    await Promise.all(queued)
+  }
+  const { bytes: stopped, live: retained } = await sample(refs, cancel && !process.argv[2])
   assert.equal(sessions, 2)
   const cancelledWhileBlocked = cancelled
   release()
   await first
   await Promise.all(queued)
-  const drained = await heap()
-  const remaining = refs.filter((ref) => ref.deref()).length
+  const { bytes: drained, live: remaining } = await sample(refs, true)
   console.log(JSON.stringify({ size, mode, ran, cancelledWhileBlocked, retained, remaining, waitingBytes: waiting - before, stoppedBytes: stopped - before, drainedBytes: drained - before }))
   assert.equal(remaining, 0)
   assert.equal(getEventListeners(controller.signal, 'abort').length, 0)

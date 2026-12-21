@@ -11,6 +11,7 @@ const subscribe = (signal: AbortSignal) => {
   const abort = () => {
     cancellations.delete(signal)
     for (const cancel of pending) cancel()
+    pending.clear()
   }
   // addAbortListener protects against stopImmediatePropagation on shared
   // signals. Early Node 20 releases only provide the EventTarget API.
