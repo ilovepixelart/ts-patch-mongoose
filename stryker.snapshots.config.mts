@@ -13,7 +13,7 @@ const range = (file: string, first: string, last?: string) => {
 export default {
   ...base,
   mutate: [
-    range('src/patch.ts', 'function versionConflict(', '}'),
+    range('src/update-history.ts', 'function versionConflict(', '}'),
     range('src/hooks/delete-hooks.ts', '      if (count !== undefined'),
     range('src/transaction.ts', '      if (attempt.failure)', '      scope.current = undefined'),
     range('src/transaction.ts', '  for (const deliver'),

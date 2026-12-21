@@ -1,6 +1,6 @@
 {
   "name": "ts-patch-mongoose",
-  "version": "4.2.2",
+  "version": "4.2.4",
   "description": "Patch history & events for mongoose models",
   "author": "ilovepixelart",
   "license": "MIT",
@@ -80,7 +80,7 @@
     "type:check": "tsc --noEmit",
     "type:check:consumer": "tsc -p type-tests/tsconfig.json",
     "type:check:tests": "tsc --noEmit -p tests/tsconfig.json",
-    "build": "pkgroll --clean-dist",
+    "build": "pkgroll --clean-dist && node tools/esm-entry.mts",
     "release": "npm install && npm run biome && npm run type:check && npm run type:check:tests && npm run build && np --no-publish",
     "bench": "npm run tools:build && npm run build && node --expose-gc .tool-build/bench/bench.mjs",
     "bench:retention": "npm run tools:build && node --expose-gc .tool-build/bench/retention.mjs",
