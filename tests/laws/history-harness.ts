@@ -136,11 +136,7 @@ const noSwitchArb = fc.constant({ hook: false, event: false, history: false })
 // follows a delete of the same id (the version rule). Rewrite replaces a live id with a random
 // document, so a replacement that drops fields is common.
 type Generated =
-  | Call
-  | { kind: 'Repeat'; id: number; flags: Flags; via: UpdateVia }
-  | { kind: 'Touch'; id: number; field: string; value: number; flags: Flags; via: UpdateVia }
-  | { kind: 'Recreate'; id: number; doc: Doc; next: Doc }
-  | { kind: 'Rewrite'; id: number; doc: Doc; flags: Flags; via: 'replaceOne' | 'findOneAndReplace' }
+  Call | { kind: 'Repeat'; id: number; flags: Flags; via: UpdateVia } | { kind: 'Touch'; id: number; field: string; value: number; flags: Flags; via: UpdateVia } | { kind: 'Recreate'; id: number; doc: Doc; next: Doc } | { kind: 'Rewrite'; id: number; doc: Doc; flags: Flags; via: 'replaceOne' | 'findOneAndReplace' }
 const updateViaArb = fc.constantFrom<UpdateVia>(...UPDATE_VIAS)
 const deleteViaArb = fc.constantFrom<DeleteVia>(...DELETE_VIAS)
 const upsertViaArb = fc.constantFrom<UpsertVia>(...UPSERT_VIAS)
