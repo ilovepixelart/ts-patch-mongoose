@@ -1,4 +1,4 @@
-import { chunk, cloneDeep, cloneSnapshot, isArray, isEmpty, isHookIgnored, isObjectLike } from '../helpers'
+import { chunk, cloneDeep, cloneSnapshot, isArray, isEmpty, isFunction, isHookIgnored, isObjectLike } from '../helpers'
 import { deletePatch } from '../patch'
 import { reportWriteFailure } from '../transaction'
 
@@ -7,12 +7,25 @@ import type { HookContext, PluginOptions } from '../types'
 
 const deleteMethods = ['remove', 'findOneAndDelete', 'findOneAndRemove', 'findByIdAndDelete', 'findByIdAndRemove', 'deleteOne', 'deleteMany']
 
-// The first transform sees the driver result before hydration adds defaults.
-// Some Mongoose versions run transforms again on the hydrated document.
-const captureDelete = <T>(query: HookContext<T>): void => {
+export const captureDelete = <T>(query: HookContext<T>): void => {
   // Caller projections need the full pre-read. Schema select:false exclusions
   // are applied later and must remain excluded from the recorded result.
   if (!isEmpty(query.projection())) return
+  // Mongoose 9.13.4 runs query transforms only after hydration. Capture the
+  // driver's document before defaults, casts and user transforms change it.
+  // Wrap only this query and leave the result and callback untouched.
+  if (query.model.base.version.startsWith('9.') && '_completeOne' in query && isFunction(query._completeOne)) {
+    const complete = query._completeOne
+    query._completeOne = function (this: HookContext<T>, doc: unknown, ...args: unknown[]) {
+      if (isObjectLike(doc) && doc._id !== undefined) {
+        this._context.deletedDocs = [cloneSnapshot(doc) as HydratedDocument<T>]
+      }
+      return complete.call(this, doc, ...args)
+    }
+    return
+  }
+
+  // Earlier versions run transforms on the raw result, sometimes again after hydration.
   let captured = false
   query.transform((result) => {
     if (captured) return result

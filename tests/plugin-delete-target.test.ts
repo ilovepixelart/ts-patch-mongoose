@@ -129,6 +129,19 @@ describe('delete target', () => {
     })
   }
 
+  it('keeps stored fields separate from hydration defaults and caller transforms', async () => {
+    const removed = await Item.findOneAndDelete({ rank: 1 })
+      .transform((doc) => {
+        if (doc instanceof Item) doc.label = 'caller'
+        return doc
+      })
+      .orFail()
+    expect(removed.tags).toEqual([])
+    const oldDoc = { _id: removed._id, label: 'A', rank: 1, deletedCount: 0 }
+    expect(event).toHaveBeenCalledExactlyOnceWith({ oldDoc })
+    expect((await HistoryModel.collection.findOne({ collectionId: removed._id }))?.doc).toStrictEqual(oldDoc)
+  })
+
   it('records a full result that first matched after the pre-read without running preDelete late', async () => {
     late = true
     const removed = await Item.findOneAndDelete({ rank: 3 }).lean().orFail()
