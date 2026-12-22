@@ -96,8 +96,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
 
   if (isEmpty(docs) || !docs || (!event && !history)) return
 
-  const chunks = chunk(docs, 1000)
-  for (const batch of chunks) {
+  const prepareBatch = async (batch: HydratedDocument<T>[]) => {
     const bulk = []
 
     for (const doc of batch) {
@@ -126,6 +125,12 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
       }
     }
 
+    return bulk
+  }
+
+  const chunks = chunk(docs, 1000)
+  for (const batch of chunks) {
+    const bulk = await prepareBatch(batch)
     if (history && !isEmpty(bulk)) {
       await writeSnapshots(bulk, opts.onError ?? console.error)
     }
