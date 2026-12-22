@@ -21,19 +21,23 @@ export const observeLeanInserts = (db: Connection): void => {
   })
 }
 
+const normalizeArray = (value: unknown[], ignore: boolean): unknown[] => {
+  let copy: unknown[] | undefined
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i] === undefined ? null : normalize(value[i], ignore)
+    if (item !== value[i]) {
+      copy ??= value.slice()
+      copy[i] = item
+    }
+  }
+  return copy ?? value
+}
+
 // Only copy containers with changes. Keep BSON values and input objects intact.
 const normalize = (value: unknown, ignore: boolean): unknown => {
   if (value === null || typeof value !== 'object') return value
   if (Array.isArray(value)) {
-    let copy: unknown[] | undefined
-    for (let i = 0; i < value.length; i++) {
-      const item = value[i] === undefined ? null : normalize(value[i], ignore)
-      if (item !== value[i]) {
-        copy ??= value.slice()
-        copy[i] = item
-      }
-    }
-    return copy ?? value
+    return normalizeArray(value, ignore)
   }
   const proto = Object.getPrototypeOf(value)
   if (proto !== Object.prototype && proto !== null) return value

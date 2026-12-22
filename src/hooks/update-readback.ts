@@ -18,6 +18,15 @@ const serverEvaluated = (operator: string, value: unknown): boolean => {
   return operator === '$push' && ('$position' in value || '$slice' in value || '$sort' in value)
 }
 
+const concretePath = (path: string) => {
+  return path.includes('$')
+    ? path
+        .split('.')
+        .map((part) => (part.startsWith('$') ? '0' : part))
+        .join('.')
+    : path
+}
+
 // MongoDB evaluates decimal and 64-bit arithmetic without JS Number rounding.
 // Read both snapshots with the same Long representation, including array elements.
 export const arithmeticOptions = <T>(schema: Schema<T>, update: unknown) => {
@@ -26,12 +35,7 @@ export const arithmeticOptions = <T>(schema: Schema<T>, update: unknown) => {
   for (const fields of [update.$inc, update.$mul]) {
     if (!isObjectLike(fields)) continue
     for (const path of Object.keys(fields)) {
-      const concrete = path.includes('$')
-        ? path
-            .split('.')
-            .map((part) => (part.startsWith('$') ? '0' : part))
-            .join('.')
-        : path
+      const concrete = concretePath(path)
       const type = schema.path(concrete)?.instance
       if (type === 'BigInt') return { useBigInt64: true }
       if (type === 'Decimal128') decimal = true

@@ -64,6 +64,24 @@ const confirmedGone = async <T>(query: HookContext<T>, docs: HydratedDocument<T>
   }
 }
 
+// Undefined means the result does not match the captured documents.
+const deletionNeedsVerification = <T>(query: HookContext<T>, docs: HydratedDocument<T>[], result: unknown): boolean | undefined => {
+  const options = query.getOptions()
+  let verify: boolean
+  if (query.op.startsWith('find')) {
+    const metadata = options.rawResult || options.includeResultMetadata
+    const returned = (metadata ? (result as { value: unknown }).value : result) as HydratedDocument<T> | null
+    if (!returned) return undefined
+    verify = returned._id === undefined
+    if (!verify && String(returned._id) !== String(docs[0]?._id)) return undefined
+  } else {
+    const count = (result as { deletedCount?: number }).deletedCount
+    if (count !== undefined && count !== docs.length) return undefined
+    verify = needsCheck(query)
+  }
+  return verify
+}
+
 export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<T>): void => {
   schema.pre(deleteMethods as MongooseQueryMiddleware[], { document: false, query: true }, async function (this: HookContext<T>) {
     const options = this.getOptions()
@@ -123,19 +141,12 @@ export const deleteHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     delete this._context.deletedDocs
     const options = this.getOptions()
     if (isHookIgnored(options)) return
-    if ((opts.patchHistoryDisabled || options.ignorePatchHistory) && (!opts.eventDeleted || options.ignoreEvent)) return
+    const skipHistory = opts.patchHistoryDisabled || options.ignorePatchHistory
+    const skipEvent = !opts.eventDeleted || options.ignoreEvent
+    if (skipHistory && skipEvent) return
 
-    let verify: boolean
-    if (this.op.startsWith('find')) {
-      const returned = (options.rawResult || options.includeResultMetadata ? (result as { value: unknown }).value : result) as HydratedDocument<T> | null
-      if (!returned) return
-      verify = returned._id === undefined
-      if (!verify && String(returned._id) !== String(docs[0]?._id)) return
-    } else {
-      const count = (result as { deletedCount?: number }).deletedCount
-      if (count !== undefined && count !== docs.length) return
-      verify = needsCheck(this)
-    }
+    const verify = deletionNeedsVerification<T>(this, docs, result)
+    if (verify === undefined) return
     if (verify && !(await confirmedGone<T>(this, docs, opts))) return
     await deletePatch(opts, { ...this._context, deletedDocs: docs })
   })
