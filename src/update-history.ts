@@ -24,7 +24,7 @@ function versionConflict(code?: number, message?: string) {
 const retryTails = new Map<string, Promise<void>>()
 const queueRetry = async (rows: UpdateRow[], work: () => Promise<void>) => {
   const keys = rows.map(({ collectionName, collectionId }) => JSON.stringify([collectionName, collectionId]))
-  const previous = new Set(keys.map((key) => retryTails.get(key)))
+  const previous = keys.map((key) => retryTails.get(key)).filter((tail) => tail !== undefined)
   let release!: () => void
   const done = new Promise<void>((resolve) => {
     release = resolve

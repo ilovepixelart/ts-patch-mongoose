@@ -65,6 +65,29 @@ export const getData = async <T>(opts: PluginOptions<T>, doc?: HydratedDocument<
   })
 }
 
+const visibleSnapshot = <T>(opts: PluginOptions<T>, omitted: Partial<T>, history: boolean, eventKey: 'eventCreated' | 'eventDeleted') => {
+  let visible = omitted
+  if (opts.eventOmit?.length) visible = omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit)
+  else if (history && eventKey === 'eventDeleted' && !eventQueue()) visible = cloneSnapshot(omitted)
+  return visible
+}
+
+const writeSnapshots = async (bulk: Parameters<typeof HistoryModel.bulkWrite>[0], onError: (error: Error) => void) => {
+  const result = await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
+    reportWriteFailure(error, onError)
+  })
+  if (!result) return
+  // Unordered bulkWrite can resolve after dropping invalid snapshots.
+  // Older Mongoose versions omit the errors when every row is invalid.
+  const errors = (result as { mongoose?: { validationErrors?: (Error | { error: Error })[] } }).mongoose?.validationErrors
+  if (errors?.length) {
+    // Mongoose 6 may wrap each error with the original operation index.
+    for (const entry of errors) reportWriteFailure('error' in entry ? entry.error : entry, onError)
+  } else if (result.insertedCount === 0) {
+    reportWriteFailure(new Error('No history snapshots were inserted'), onError)
+  }
+}
+
 export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext<T>, eventKey: 'eventCreated' | 'eventDeleted', docsKey: 'createdDocs' | 'deletedDocs'): Promise<void> => {
   const history = isPatchHistoryEnabled(opts, context)
   const event = opts[eventKey]
@@ -80,10 +103,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
     for (const doc of batch) {
       const omitted = getObjectOmit(opts, doc, eventKey === 'eventCreated')
       if (event && !context.ignoreEvent) {
-        let visible = omitted
-        if (opts.eventOmit?.length) visible = omit(JSON.parse(JSON.stringify(omitted, replacer)), opts.eventOmit)
-        else if (history && eventKey === 'eventDeleted' && !eventQueue()) visible = cloneSnapshot(omitted)
-        emitEvent(context, event, { [key]: visible })
+        emitEvent(context, event, { [key]: visibleSnapshot(opts, omitted, history, eventKey) })
       }
 
       if (history) {
@@ -107,20 +127,7 @@ export const bulkPatch = async <T>(opts: PluginOptions<T>, context: PatchContext
     }
 
     if (history && !isEmpty(bulk)) {
-      const onError = opts.onError ?? console.error
-      const result = await HistoryModel.bulkWrite(bulk, { ordered: false, ...historyOptions() }).catch((error: MongooseError) => {
-        reportWriteFailure(error, onError)
-      })
-      if (!result) continue
-      // Unordered bulkWrite can resolve after dropping invalid snapshots.
-      // Older Mongoose versions omit the errors when every row is invalid.
-      const errors = (result as { mongoose?: { validationErrors?: (Error | { error: Error })[] } }).mongoose?.validationErrors
-      if (errors?.length) {
-        // Mongoose 6 may wrap each error with the original operation index.
-        for (const entry of errors) reportWriteFailure('error' in entry ? entry.error : entry, onError)
-      } else if (result.insertedCount === 0) {
-        reportWriteFailure(new Error('No history snapshots were inserted'), onError)
-      }
+      await writeSnapshots(bulk, opts.onError ?? console.error)
     }
   }
 }

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { Schema } from 'mongoose'
+import { Schema, Types } from 'mongoose'
 import { applyUpdate } from '../assign-update'
 import { chunk, cloneDeep, isArray, isEmpty, isHookIgnored, isObjectLike, toObjectOptions } from '../helpers'
 import { createPatch, updatePatches } from '../patch'
@@ -124,10 +124,19 @@ const isSingle = (op: string) => op !== 'updateMany' && op !== 'update'
 const snapshotOptions = (options: QueryOptions) => ({ ...sessionOptions(options), ...(options.collation && { collation: options.collation }) })
 const sessionOptions = (options: QueryOptions) => (options.session === undefined ? {} : { session: options.session })
 
+const comparableId = (id: unknown) => (id instanceof Types.ObjectId ? id.toHexString() : id)
+const sameId = (candidate: unknown, id: unknown): boolean => isDeepStrictEqual(comparableId(candidate), comparableId(id))
+
 const returnedId = (op: string, options: QueryOptions, result: unknown): unknown => {
   if (!op.startsWith('find')) return
   const doc = options.includeResultMetadata || options.rawResult ? (result as { value: unknown }).value : result
   return (doc as { _id?: unknown })._id
+}
+
+const matchesPrediction = (pair: { original: object; updated: object }, stored: object): boolean => {
+  const keys = new Set([...Object.keys(pair.original), ...Object.keys(pair.updated)])
+  const changed = [...keys].filter((key) => !isDeepStrictEqual(Reflect.get(pair.original, key), Reflect.get(pair.updated, key)))
+  return changed.length > 0 && changed.every((key) => isDeepStrictEqual(Reflect.get(stored, key), Reflect.get(pair.updated, key)))
 }
 
 // A write count does not identify which row won. Check the predicted changes
@@ -149,9 +158,7 @@ const verifySingle = async <T>(query: UpdateContext<T>, updates: Updates<T>, hid
     for (const pair of batch) {
       const stored = byId.get(String(pair.original._id))
       if (!stored) continue
-      const keys = new Set([...Object.keys(pair.original), ...Object.keys(pair.updated)])
-      const changed = [...keys].filter((key) => !isDeepStrictEqual(Reflect.get(pair.original, key), Reflect.get(pair.updated, key)))
-      if (changed.length && changed.every((key) => isDeepStrictEqual(Reflect.get(stored, key), Reflect.get(pair.updated, key)))) matches.push(pair)
+      if (matchesPrediction(pair, stored)) matches.push(pair)
       if (matches.length > 1) return []
     }
   }
@@ -182,6 +189,15 @@ const eachHiddenSnapshot = async <T>(read: { exec(): Promise<T[]>; cursor(): { e
   } else await read.cursor().eachAsync(accept)
 }
 
+const mergeReadback = <T extends object>(original: T, stored: object, roots?: Set<string>): T => {
+  const updated = { ...original }
+  for (const root of roots ?? new Set([...Object.keys(original), ...Object.keys(stored)])) {
+    if (Object.hasOwn(stored, root)) Object.defineProperty(updated, root, { value: Reflect.get(stored, root), enumerable: true, configurable: true, writable: true })
+    else Reflect.deleteProperty(updated, root)
+  }
+  return updated
+}
+
 const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>, originals: HydratedDocument<T>[]): Promise<void> => {
   const model = query.model as Model<T>
   const roots = changedRoots(query.getUpdate())
@@ -190,7 +206,7 @@ const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>
   if (!query.getOptions().arrayFilters?.length) query._context.eventSnapshot = eventSnapshot(model, roots, hidden)
   const single = isSingle(query.op)
   const candidates: Updates<T> = []
-  for (const batch of chunk(originals, 500)) {
+  const readBatch = async (batch: HydratedDocument<T>[]) => {
     const ids = batch.map((doc) => doc._id)
     const read = model
       .find({ _id: { $in: ids } } as never)
@@ -211,15 +227,16 @@ const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>
     } else {
       for (const doc of await read.lean().exec()) byId.set(String(doc._id), doc)
     }
+    return byId
+  }
+
+  for (const batch of chunk(originals, 500)) {
+    const byId = await readBatch(batch)
     const updates = []
     for (const original of batch) {
       const stored = byId.get(String(original._id))
       if (!stored) continue
-      const updated = { ...original }
-      for (const root of roots ?? new Set([...Object.keys(original), ...Object.keys(stored)])) {
-        if (Object.hasOwn(stored, root)) Object.defineProperty(updated, root, { value: Reflect.get(stored, root), enumerable: true, configurable: true, writable: true })
-        else Reflect.deleteProperty(updated, root)
-      }
+      const updated = mergeReadback(original, stored, roots)
       if (!single) updates.push({ original, updated })
       else if (!isDeepStrictEqual(original, updated)) candidates.push({ original, updated })
       if (candidates.length > 1) return
@@ -254,7 +271,7 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
 
     const read = model.find(filter).setOptions(readOptions)
     const arithmetic = arithmeticOptions(model.schema, this.getUpdate())
-    if (arithmetic || options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
+    const captureOriginals = async () => {
       if (arithmetic) read.setOptions(arithmetic)
       // Read the same complete values on both sides. A truncated before-image
       // would make an unchanged candidate look like the winner of updateOne.
@@ -275,6 +292,10 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
         })
         this._context.filteredOriginals = snapshots
       } else this._context.filteredOriginals = await originals.exec()
+    }
+
+    if (arithmetic || options.arrayFilters?.length || (!replaceMethods.has(this.op) && needsReadback(model.schema, this.getUpdate()))) {
+      await captureOriginals()
       return
     }
     const { update, commands } = splitUpdateAndCommands(this.getUpdate())
@@ -321,12 +342,12 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
     releaseSnapshots(this)
     const options = this.getOptions()
     if (isHookIgnored(options)) return
-    if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
+    const recordMatched = async () => {
       const single = isSingle(this.op)
       const id = returnedId(this.op, options, result)
       const modified = this.op.startsWith('find') || (result as { modifiedCount?: number }).modifiedCount !== 0
       if (filteredOriginals && modified) {
-        const targets = id === undefined ? filteredOriginals : filteredOriginals.filter((doc) => String(doc._id) === String(id))
+        const targets = id === undefined ? filteredOriginals : filteredOriginals.filter((doc) => sameId(doc._id, id))
         await recordFiltered<T>(this, opts, targets)
       }
       // A competing writer may have already applied the entire batch.
@@ -334,10 +355,14 @@ export const updateHooksInitialize = <T>(schema: Schema<T>, opts: PluginOptions<
       if (pendingUpdates && (this.op !== 'updateMany' || modified)) {
         const hidden = applyHiddenAssignments(pendingUpdates, this.getUpdate())
         let targets = pendingUpdates
-        if (id !== undefined) targets = pendingUpdates.filter(({ original }) => String(original._id) === String(id))
+        if (id !== undefined) targets = pendingUpdates.filter(({ original }) => sameId(original._id, id))
         else if (single && pendingUpdates.length > 1) targets = modified ? await verifySingle<T>(this, pendingUpdates, hidden) : []
         await updatePatches(opts, this._context, targets)
       }
+    }
+
+    if ((pendingUpdates || filteredOriginals) && matchedUpdate(this.op, options, result)) {
+      await recordMatched()
     }
 
     if (!this._context.isNew) return

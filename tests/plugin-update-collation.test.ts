@@ -25,6 +25,19 @@ describe('collation-sensitive updates', () => {
     vi.mocked(em.emit).mockClear()
   })
 
+  it('distinguishes compound IDs that stringify identically when recording the winning update', async () => {
+    const compound = new Schema({ _id: Schema.Types.Mixed, n: Number })
+    compound.plugin(patchHistoryPlugin, { patchHistoryDisabled: true, eventUpdated: 'updated' })
+    const Entry = model('CompoundEntry', compound)
+    await Entry.create([
+      { _id: { key: 1 }, n: 0 },
+      { _id: { key: 2 }, n: 0 },
+    ])
+    const winner = await Entry.findOneAndUpdate({}, { $inc: { n: 1 } }, { sort: { _id: -1 }, returnDocument: 'after' }).orFail()
+    expect(winner._id).toEqual({ key: 2 })
+    expect(em.emit).toHaveBeenCalledExactlyOnceWith('updated', expect.objectContaining({ doc: expect.objectContaining({ _id: winner._id, n: 1 }) }))
+  })
+
   it.each([false, true])('uses the write collation for snapshots (upsert=%s)', async (upsert) => {
     const result = await Item.updateOne({ sku: 'a' }, { $inc: { n: 1 } }, { upsert, collation: { locale: 'en', strength: 2 } })
     const changed = await Item.findOne({ sku: 'A' }).orFail()
