@@ -144,7 +144,7 @@ const matchesPrediction = (pair: { original: object; updated: object }, stored: 
 const verifySingle = async <T>(query: UpdateContext<T>, updates: Updates<T>, hidden?: Map<string, number>): Promise<Updates<T>> => {
   const model = query.model as Model<T>
   const matches: Updates<T> = []
-  for (const batch of chunk(updates, 500)) {
+  const readPredictions = async (batch: Updates<T>) => {
     const ids = batch.map(({ original }) => original._id)
     const read = model
       .find({ _id: { $in: ids } } as never)
@@ -154,7 +154,11 @@ const verifySingle = async <T>(query: UpdateContext<T>, updates: Updates<T>, hid
     // A default projection would hide the very field that identifies the winner.
     if (hidden) for (const [key, length] of hidden) read.slice(key, length + 1)
     const docs = await read.exec()
-    const byId = new Map(docs.map((doc) => [String(doc._id), doc.toObject(toObjectOptions)]))
+    return new Map(docs.map((doc) => [String(doc._id), doc.toObject(toObjectOptions)]))
+  }
+
+  for (const batch of chunk(updates, 500)) {
+    const byId = await readPredictions(batch)
     for (const pair of batch) {
       const stored = byId.get(String(pair.original._id))
       if (!stored) continue
@@ -230,8 +234,7 @@ const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>
     return byId
   }
 
-  for (const batch of chunk(originals, 500)) {
-    const byId = await readBatch(batch)
+  const collectUpdates = (batch: HydratedDocument<T>[], byId: Map<string, object>): Updates<T> | undefined => {
     const updates = []
     for (const original of batch) {
       const stored = byId.get(String(original._id))
@@ -241,6 +244,13 @@ const recordFiltered = async <T>(query: UpdateContext<T>, opts: PluginOptions<T>
       else if (!isDeepStrictEqual(original, updated)) candidates.push({ original, updated })
       if (candidates.length > 1) return
     }
+    return updates
+  }
+
+  for (const batch of chunk(originals, 500)) {
+    const byId = await readBatch(batch)
+    const updates = collectUpdates(batch, byId)
+    if (!updates) return
     if (!single) await updatePatches(opts, query._context, updates)
   }
   if (single) await updatePatches(opts, query._context, candidates)
