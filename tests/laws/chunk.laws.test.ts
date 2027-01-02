@@ -12,8 +12,8 @@ import { type BendList, fromList, toList } from './bend'
 const modelChunk = model.chunk as (xs: BendList<number>, size: number) => BendList<BendList<number>>
 
 describe('chunk keeps the laws of laws/chunk.bend', () => {
-  it('gives the pieces the model gives, for every list and size', () => {
-    fc.assert(
+  it('gives the pieces the model gives, for every list and size', async () => {
+    await fc.assert(
       fc.property(fc.array(fc.nat({ max: 99 }), { maxLength: 30 }), fc.integer({ min: 1, max: 8 }), (xs, size) => {
         expect(chunk(xs, size)).toEqual(fromList(modelChunk(toList(xs), size)).map(fromList))
       }),

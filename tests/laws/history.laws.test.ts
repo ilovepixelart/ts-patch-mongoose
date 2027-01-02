@@ -61,8 +61,8 @@ describe('the plugin keeps the laws of laws/history.bend', () => {
 
   // The reach check is met by the fixed coverage sequence alone; this holds the random draws to every arm.
   for (const omit of OMITS) {
-    it(`omit [${omit.keys.join(', ')}${omit.id ? ', _id' : ''}]: the random sequences draw every call kind, method and query switch`, () => {
-      expect(undrawn(omit, 300)).toEqual([])
+    it(`omit [${omit.keys.join(', ')}${omit.id ? ', _id' : ''}]: the random sequences draw every call kind, method and query switch`, async () => {
+      expect(await undrawn(omit, 300)).toEqual([])
     })
   }
 

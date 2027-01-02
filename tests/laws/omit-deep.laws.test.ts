@@ -42,8 +42,8 @@ const toJson = (tree: Tree): Json => {
 }
 
 describe('omitDeep keeps the laws of laws/omit.bend', () => {
-  it('omits what the model omits, at every depth, for every key list', () => {
-    fc.assert(
+  it('omits what the model omits, at every depth, for every key list', async () => {
+    await fc.assert(
       fc.property(treeArb, fc.array(pathArb, { maxLength: 4 }), ([json, tree], paths) => {
         const expected = toJson(omit(FUEL, tree, toList(paths.map(toList))))
         expect(

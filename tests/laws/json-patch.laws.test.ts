@@ -30,8 +30,8 @@ const docArb = fc.dictionary(fc.integer({ min: 0, max: 6 }).map(String), fc.inte
 const keyArb = fc.integer({ min: 0, max: 6 })
 
 describe('compare keeps the laws of laws/patch.bend', () => {
-  it('emits the operations the model emits, for every pair of flat documents', () => {
-    fc.assert(
+  it('emits the operations the model emits, for every pair of flat documents', async () => {
+    await fc.assert(
       fc.property(docArb, docArb, (a, b) => {
         expect(fromCompare(compare(a, b))).toEqual(fromModel(diff(toEntries(a), toEntries(b))))
       }),
@@ -39,8 +39,8 @@ describe('compare keeps the laws of laws/patch.bend', () => {
     )
   })
 
-  it('law apply_diff_roundtrip: applying the diff of a and b to a agrees with b on every key', () => {
-    fc.assert(
+  it('law apply_diff_roundtrip: applying the diff of a and b to a agrees with b on every key', async () => {
+    await fc.assert(
       fc.property(docArb, docArb, keyArb, (a, b, j) => {
         const roundtrip = apply(diff(toEntries(a), toEntries(b)), toEntries(a))
         expect(fromMaybe(lookup(roundtrip, j))).toBe(fromMaybe(lookup(toEntries(b), j)))
@@ -49,8 +49,8 @@ describe('compare keeps the laws of laws/patch.bend', () => {
     )
   })
 
-  it('law diff_self_empty: a document diffed against itself gives no operations', () => {
-    fc.assert(
+  it('law diff_self_empty: a document diffed against itself gives no operations', async () => {
+    await fc.assert(
       fc.property(docArb, (a) => {
         expect(fromList(diff(toEntries(a), toEntries(a)))).toEqual([])
       }),
