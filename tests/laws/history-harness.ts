@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import mongoose from 'mongoose'
 import model from '../../laws/generated/history.mjs'
 import { patchEventEmitter } from '../../src/index'
@@ -330,8 +330,8 @@ const MUST_DRAW = [
   ...UPSERT_VIAS.map((via) => `Upsert by ${via}`),
   ...SWITCHED_KINDS.flatMap((kind) => FLAG_NAMES.map((flag) => `${kind} with ${flag}`)),
 ]
-export const undrawn = (omit: Omit, sequences: number): string[] => {
-  const seen = new Set(fc.sample(sequenceArb(omit), { numRuns: sequences, seed: 1 }).flatMap((calls) => calls.flatMap(drawn)))
+export const undrawn = async (omit: Omit, sequences: number): Promise<string[]> => {
+  const seen = new Set((await fc.sample(sequenceArb(omit), { numRuns: sequences, seed: 1 })).flatMap((calls) => calls.flatMap(drawn)))
   return MUST_DRAW.filter((label) => !seen.has(label))
 }
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { type Duration, setPatchHistoryTTL } from '../../src/index'
 import { HistoryModel } from '../../src/model'
 import server from '../mongo/server'

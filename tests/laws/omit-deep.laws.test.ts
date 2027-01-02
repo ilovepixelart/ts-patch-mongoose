@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import model from '../../laws/generated/omit.mjs'
 import { omitDeep } from '../../src/omit-deep'
 import { type BendList, fromList, toList } from './bend'
@@ -42,8 +42,8 @@ const toJson = (tree: Tree): Json => {
 }
 
 describe('omitDeep keeps the laws of laws/omit.bend', () => {
-  it('omits what the model omits, at every depth, for every key list', () => {
-    fc.assert(
+  it('omits what the model omits, at every depth, for every key list', async () => {
+    await fc.assert(
       fc.property(treeArb, fc.array(pathArb, { maxLength: 4 }), ([json, tree], paths) => {
         const expected = toJson(omit(FUEL, tree, toList(paths.map(toList))))
         expect(

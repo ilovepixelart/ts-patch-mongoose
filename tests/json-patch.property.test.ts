@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { isDeepStrictEqual } from 'node:util'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { compare, type Operation } from '../src/json-patch'
 
 // ---------- Arbitraries ----------
@@ -77,16 +77,16 @@ const isOperation = (op: unknown): op is Operation => typeof op === 'object' && 
 // ---------- Properties ----------
 
 describe('json-patch compare — properties', () => {
-  it('is reflexive: compare(x, x) is empty', () => {
-    fc.assert(
+  it('is reflexive: compare(x, x) is empty', async () => {
+    await fc.assert(
       fc.property(jsonObjectArb, (x) => {
         expect(compare(x, x)).toEqual([])
       }),
     )
   })
 
-  it('is reflexive under structural clone: compare(x, structuredClone(x)) is empty', () => {
-    fc.assert(
+  it('is reflexive under structural clone: compare(x, structuredClone(x)) is empty', async () => {
+    await fc.assert(
       fc.property(jsonObjectArb, (x) => {
         const clone = JSON.parse(JSON.stringify(x)) as Record<string, unknown>
         expect(compare(x, clone)).toEqual([])
@@ -94,8 +94,8 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('applying the patch to the source gives the target, and every test op holds where it is applied', () => {
-    fc.assert(
+  it('applying the patch to the source gives the target, and every test op holds where it is applied', async () => {
+    await fc.assert(
       fc.property(pairArb, fc.boolean(), ({ a, b }, invertible) => {
         // Compared as JSON, the form the plugin diffs (getJsonOmit): a -0 in the target stays -0 in the patch, and is 0 there.
         expect(json(applyPatch(a, compare(a, b, invertible)))).toEqual(json(b))
@@ -107,8 +107,8 @@ describe('json-patch compare — properties', () => {
     expect(compare({ 'a/b': -1, 'a~b': false, '': true }, { 'a/b': -1, '': true, 'a~b': false })).toEqual([])
   })
 
-  it('emits a patch iff the JSON projections differ', () => {
-    fc.assert(
+  it('emits a patch iff the JSON projections differ', async () => {
+    await fc.assert(
       fc.property(pairArb, ({ a, b }) => {
         const patch = compare(a, b)
         // Key order is not part of a JSON object, and compare ignores it.
@@ -124,8 +124,8 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('every emitted op has a well-formed RFC 6901 path', () => {
-    fc.assert(
+  it('every emitted op has a well-formed RFC 6901 path', async () => {
+    await fc.assert(
       fc.property(pairArb, ({ a, b }) => {
         // RFC 6901 section 3: a pointer is "" or a sequence of "/" + token, where a token holds no
         // unescaped "/" and uses "~" only as "~0" or "~1". "/" alone points at the key "".
@@ -138,8 +138,8 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('does not mutate either input during diffing', () => {
-    fc.assert(
+  it('does not mutate either input during diffing', async () => {
+    await fc.assert(
       fc.property(pairArb, ({ a, b }) => {
         const beforeA = JSON.stringify(a)
         const beforeB = JSON.stringify(b)
@@ -150,8 +150,8 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('invertible mode pairs every replace/remove with a preceding test at the same path', () => {
-    fc.assert(
+  it('invertible mode pairs every replace/remove with a preceding test at the same path', async () => {
+    await fc.assert(
       fc.property(pairArb, ({ a, b }) => {
         const patch = compare(a, b, true)
         for (let i = 0; i < patch.length; i++) {
@@ -168,8 +168,8 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('non-invertible mode never emits test ops', () => {
-    fc.assert(
+  it('non-invertible mode never emits test ops', async () => {
+    await fc.assert(
       fc.property(pairArb, ({ a, b }) => {
         const patch = compare(a, b, false)
         expect(patch.some((op) => op.op === 'test')).toBe(false)
@@ -177,10 +177,10 @@ describe('json-patch compare — properties', () => {
     )
   })
 
-  it('primitive replacement at a top-level key is exactly one replace op, with the key escaped per RFC 6901', () => {
+  it('primitive replacement at a top-level key is exactly one replace op, with the key escaped per RFC 6901', async () => {
     // Pointers written out by hand from RFC 6901, section 3: ~ becomes ~0 and / becomes ~1.
     const pointers = { a: '/a', '': '/', '~': '/~0', '/': '/~1', 'a/b': '/a~1b', '~1': '/~01' }
-    fc.assert(
+    await fc.assert(
       fc.property(fc.constantFrom(...Object.entries(pointers)), leafArb(), leafArb(), ([key, path], oldVal, newVal) => {
         fc.pre(JSON.stringify(oldVal) !== JSON.stringify(newVal))
         expect(json(compare({ [key]: oldVal }, { [key]: newVal }))).toEqual([{ op: 'replace', path, value: json(newVal) }])
