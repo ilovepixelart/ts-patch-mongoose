@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import model from '../../laws/generated/patch.mjs'
 import { compare, type Operation } from '../../src/json-patch'
 import { type BendList, type BendMaybe, fromList, fromMaybe, toList } from './bend'

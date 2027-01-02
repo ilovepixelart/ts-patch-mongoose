@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import mongoose from 'mongoose'
 import { patchEventEmitter, patchHistoryPlugin } from '../src/index'
 import { compare } from '../src/json-patch'

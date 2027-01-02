@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import mongoose from 'mongoose'
 import model from '../../laws/generated/entry.mjs'
 import { patchHistoryPlugin } from '../../src/index'

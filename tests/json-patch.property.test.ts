@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { isDeepStrictEqual } from 'node:util'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { compare, type Operation } from '../src/json-patch'
 
 // ---------- Arbitraries ----------
